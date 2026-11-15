@@ -7,6 +7,19 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 MeasurementType = Literal["pulse", "pressure", "temperature", "sugar", "weight"]
 
 
+class ErrorResponse(BaseModel):
+    detail: str
+
+
+class ValidationErrorItem(BaseModel):
+    field: str
+    message: str
+
+
+class ValidationErrorResponse(ErrorResponse):
+    errors: list[ValidationErrorItem]
+
+
 class ProfileWrite(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

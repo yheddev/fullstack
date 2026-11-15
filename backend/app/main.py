@@ -3,8 +3,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.routers import measurements, profiles
+from app.schemas import ValidationErrorResponse
 
-app = FastAPI(title="Рядом — API журнала здоровья", version="2.0.0")
+app = FastAPI(
+    title="Рядом — API журнала здоровья",
+    version="2.0.0",
+    responses={
+        422: {
+            "model": ValidationErrorResponse,
+            "description": "Ошибка проверки полей запроса",
+        },
+    },
+)
 app.include_router(profiles.router)
 app.include_router(measurements.router)
 

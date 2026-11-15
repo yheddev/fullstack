@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import crud
 from app.database import get_db
-from app.schemas import ProfileRead, ProfileWrite
+from app.schemas import ErrorResponse, ProfileRead, ProfileWrite
 
 router = APIRouter(prefix="/api/profiles", tags=["Профили"])
 Db = Annotated[Session, Depends(get_db)]
@@ -36,7 +36,14 @@ def update_profile(profile_id: ProfileId, data: ProfileWrite, db: Db):
     return crud.update_profile(db, profile_id, data)
 
 
-@router.delete("/{profile_id}", status_code=204)
+@router.delete(
+    "/{profile_id}",
+    status_code=204,
+    responses={
+        404: {"model": ErrorResponse, "description": "Профиль не найден"},
+        409: {"model": ErrorResponse, "description": "У профиля есть связанные измерения"},
+    },
+)
 def delete_profile(profile_id: ProfileId, db: Db):
     crud.delete_profile(db, profile_id)
     return Response(status_code=204)
