@@ -1,4 +1,7 @@
-export function validateNumber(value: string, integer: boolean): string | undefined {
+export function validateNumber(
+  value: string,
+  integer: boolean,
+): string | undefined {
   if (!value.trim()) return "Введите значение.";
   const normalized = value.trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(normalized) || !Number.isFinite(Number(normalized)))

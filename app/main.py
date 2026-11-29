@@ -5,12 +5,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 
+from app.config import JOURNAL_PROFILE_ID
 from app.database import Base, engine
 from app.models import Profile
-from sqlalchemy import text
-from app.config import JOURNAL_PROFILE_ID
 from app.routers import measurements, profiles
 
 WEB = Path(__file__).resolve().parents[1] / "frontend" / "dist"
@@ -20,10 +20,12 @@ WEB = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 async def lifespan(app):
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
-        connection.execute(insert(Profile).values(id=JOURNAL_PROFILE_ID, name="Личный профиль").on_conflict_do_nothing())
+        profile = insert(Profile).values(id=JOURNAL_PROFILE_ID, name="Личный профиль")
+        connection.execute(profile.on_conflict_do_nothing())
         # В существующей БД последовательность id уже может быть далеко впереди.
         connection.execute(text("SELECT nextval('profiles_id_seq') FROM profiles_id_seq "
-                                "WHERE last_value = 1 AND NOT is_called"))
+                                "WHERE last_value = :profile_id AND NOT is_called"),
+                           {"profile_id": JOURNAL_PROFILE_ID})
     yield
     engine.dispose()
 
@@ -64,3 +66,9 @@ if WEB.is_dir():
     @app.get("/measurements/{measurement_id}/edit", include_in_schema=False)
     def journal_page():
         return FileResponse(WEB / "index.html")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def unknown_page(path: str):
+        if path == "api" or path.startswith("api/"):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return FileResponse(WEB / "index.html", status_code=404)

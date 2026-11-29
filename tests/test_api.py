@@ -180,7 +180,7 @@ def test_invalid_path_and_query(client, url):
 
 
 def test_database_constraints(client, profile_id):
-    # Обходим Pydantic: сама SQLite тоже должна защищать данные.
+    # Обходим Pydantic: сама PostgreSQL тоже должна защищать данные.
     from datetime import datetime, timezone
     valid = dict(profile_id=profile_id, type="pulse", value=72,
                  measured_at=datetime.now(timezone.utc), note="")
