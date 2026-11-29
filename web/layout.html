@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{title}} — Рядом</title>
+  <link rel="icon" href="/static/favicon.svg"><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <a class="skip" href="#content">К содержимому</a>
+  <aside>
+    <a class="brand" href="/"><b>♡</b> рядом<span>.</span></a>
+    <small>журнал здоровья</small>
+    <nav aria-label="Основная навигация">
+      <a href="/">Главная</a><a href="/measurements">История</a><a href="/measurements/new">Добавить измерение</a>
+    </nav>
+  </aside>
+  <header>Домашний мониторинг <span>Личный журнал</span></header>
+  <main id="content" tabindex="-1">
+    <p id="status" role="status"></p>
+    <div id="failure" role="alert" hidden><p></p><button type="button">Повторить загрузку</button></div>
+    {{body}}
+  </main>
+</body>
+</html>
