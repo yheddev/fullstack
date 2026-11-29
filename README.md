@@ -61,11 +61,23 @@ CREATE DATABASE ryadom OWNER ryadom;
 \q
 ```
 
+Проверьте подключение под пользователем приложения. Введите пароль роли `ryadom`. Если появится приглашение `ryadom=>`, подключение работает. Выйдите из `psql` командой `\q`.
+
+```bash
+# Ubuntu / WSL
+psql -h localhost -U ryadom -d ryadom
+```
+
+```powershell
+# Windows PowerShell
+& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -h localhost -U ryadom -d ryadom
+```
+
 Из корня проекта скопируйте настройки. Если `.env` уже есть, откройте существующий файл.
 
 ```bash
 # Ubuntu / WSL
-cp -n .env.example .env
+if [ ! -e .env ]; then cp .env.example .env; fi
 ```
 
 ```powershell
@@ -83,11 +95,13 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 **Ubuntu / WSL**
 
+Каждая команда запускается после успешного выполнения предыдущей. Если `pip` падает при запуске из `.venv`, см. [восстановление окружения WSL](docs/guides/start-project.md#восстановление-окружения-wsl).
+
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
+python3 -m venv .venv &&
+.venv/bin/python -m pip install -r requirements.txt &&
+npm --prefix frontend ci &&
+npm --prefix frontend run build &&
 .venv/bin/python -m uvicorn app.main:app --port 8008
 ```
 

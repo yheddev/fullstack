@@ -66,3 +66,20 @@ env -u DATABASE_URL "$HOME/.venvs/ryadom-wsl/bin/python" -m uvicorn app.main:app
 | Ошибка подключения к PostgreSQL | Проверьте состояние службы и `DATABASE_URL` в корневом `.env`: имя базы, адрес, порт, пользователя и пароль. |
 | По адресу `/` ответ 404, а `/docs` открывается | Соберите интерфейс, затем перезапустите Uvicorn. Сборка должна появиться в `frontend/dist`. |
 | Порт 8008 занят | Проверьте, открыт ли журнал в уже запущенном экземпляре Uvicorn. |
+
+### Восстановление окружения WSL
+
+Если проект находится в `/mnt/c` и `pip` падает внутри `.venv`, например с `ImportError: cannot import name 'Combine'`, создайте окружение в домашней папке WSL. Выполните блок из корня проекта.
+
+```bash
+ryadom_venv="$HOME/.venvs/ryadom-wsl"
+
+mkdir -p "$HOME/.venvs" &&
+python3 -m venv "$ryadom_venv" &&
+"$ryadom_venv/bin/python" -m pip install -r requirements.txt &&
+npm --prefix frontend ci &&
+npm --prefix frontend run build &&
+env -u DATABASE_URL "$ryadom_venv/bin/python" -m uvicorn app.main:app --port 8008
+```
+
+Если сборка `frontend/dist` уже актуальна, строки с `npm` можно пропустить. Для следующих запусков используйте [команду запуска из отдельного окружения](#2-запустите-приложение).
