@@ -1,0 +1,14 @@
+<a href="/measurements">← В историю</a><h1></h1>
+<form id="measurement" class="panel" hidden>
+  <label>Тип показателя<select name="type"></select></label>
+  <label id="single"><span>Значение</span><input name="value" inputmode="decimal" required></label>
+  <div id="pressure" hidden>
+    <label>Верхнее давление, мм рт. ст.<input name="systolic" inputmode="numeric" required></label>
+    <label>Нижнее давление, мм рт. ст.<input name="diastolic" inputmode="numeric" required></label>
+  </div>
+  <label>Дата и время<input type="datetime-local" name="measuredAt" step="any" required></label>
+  <label>Заметка к измерению<textarea maxlength="500" rows="3" name="note"></textarea></label>
+  <p id="save-error" role="alert"></p>
+  <div class="actions"><button class="primary" type="submit">Сохранить</button><a href="/measurements">Отмена</a></div>
+</form>
+<script type="module" src="/static/form.js"></script>
