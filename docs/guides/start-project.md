@@ -36,6 +36,12 @@ Start-Service -Name 'postgresql-x64-17'
 .venv/bin/python -m uvicorn app.main:app --port 8008
 ```
 
+Если зависимости установлены в отдельное окружение WSL, укажите его путь. Например, эта команда использует `~/.venvs/ryadom-wsl` и берёт настройки подключения из `.env`.
+
+```bash
+env -u DATABASE_URL "$HOME/.venvs/ryadom-wsl/bin/python" -m uvicorn app.main:app --port 8008
+```
+
 **Windows PowerShell**
 
 ```powershell
@@ -55,6 +61,8 @@ Start-Service -Name 'postgresql-x64-17'
 | Что происходит | Что проверить |
 | --- | --- |
 | Python из `.venv` не найден или Uvicorn не может импортировать `app` | Откройте терминал в корне проекта. Если окружение ещё не создано, выполните установку из README. |
+| `No module named uvicorn` | Запустите приложение тем же Python, которым выполняли `-m pip install -r requirements.txt`. |
+| `password authentication failed` | Если в корневом `.env` указан верный пароль, проверьте переменную окружения `DATABASE_URL`. Она имеет приоритет над файлом. Для запуска с `.env` используйте `env -u DATABASE_URL` перед командой Python в Ubuntu / WSL либо выполните `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue` в PowerShell. |
 | Ошибка подключения к PostgreSQL | Проверьте состояние службы и `DATABASE_URL` в корневом `.env`: имя базы, адрес, порт, пользователя и пароль. |
 | По адресу `/` ответ 404, а `/docs` открывается | Соберите интерфейс, затем перезапустите Uvicorn. Сборка должна появиться в `frontend/dist`. |
 | Порт 8008 занят | Проверьте, открыт ли журнал в уже запущенном экземпляре Uvicorn. |
