@@ -3,22 +3,27 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 
 from app.database import Base, engine
 from app.models import Profile
+from sqlalchemy import text
+from app.config import JOURNAL_PROFILE_ID
 from app.routers import measurements, profiles
 
-WEB = Path(__file__).resolve().parents[1] / "web"
+WEB = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
 
 @asynccontextmanager
 async def lifespan(app):
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
-        connection.execute(insert(Profile).values(id=1, name="Личный профиль").on_conflict_do_nothing())
+        connection.execute(insert(Profile).values(id=JOURNAL_PROFILE_ID, name="Личный профиль").on_conflict_do_nothing())
+        # В существующей БД последовательность id уже может быть далеко впереди.
+        connection.execute(text("SELECT nextval('profiles_id_seq') FROM profiles_id_seq "
+                                "WHERE last_value = 1 AND NOT is_called"))
     yield
     engine.dispose()
 
@@ -41,37 +46,21 @@ async def validation_error(request: Request, error: RequestValidationError):
     )
 
 
-app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+@app.get("/api/journal-profile")
+def journal_profile():
+    return {"id": JOURNAL_PROFILE_ID}
 
 
-def page(name, title, status=200):
-    layout = (WEB / "layout.html").read_text(encoding="utf-8")
-    body = (WEB / f"{name}.html").read_text(encoding="utf-8")
-    return HTMLResponse(layout.replace("{{title}}", title).replace("{{body}}", body), status)
+if WEB.is_dir():
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
+    @app.get("/favicon.svg", include_in_schema=False)
+    def favicon():
+        return FileResponse(WEB / "favicon.svg")
 
-@app.get("/", include_in_schema=False)
-def home():
-    return page("home", "Обзор показателей")
-
-
-@app.get("/measurements", include_in_schema=False)
-def history():
-    return page("history", "История измерений")
-
-
-@app.get("/measurements/new", include_in_schema=False)
-def new_measurement():
-    return page("form", "Добавить измерение")
-
-
-@app.get("/measurements/{measurement_id}/edit", include_in_schema=False)
-def edit_measurement(measurement_id: str):
-    return page("form", "Редактировать измерение")
-
-
-@app.exception_handler(404)
-async def not_found(request, error):
-    if "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/"):
-        return page("missing", "Страница не найдена", 404)
-    return JSONResponse({"detail": error.detail}, status_code=404)
+    @app.get("/", include_in_schema=False)
+    @app.get("/measurements", include_in_schema=False)
+    @app.get("/measurements/new", include_in_schema=False)
+    @app.get("/measurements/{measurement_id}/edit", include_in_schema=False)
+    def journal_page():
+        return FileResponse(WEB / "index.html")
