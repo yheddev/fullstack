@@ -9,53 +9,111 @@
 | Добавление | `/measurements/new` | Ввести показатель, дату, время и заметку. Для давления указать два целых числа |
 | Редактирование | `/measurements/:id/edit` | Открыть запись по ссылке, изменить её в той же форме и сохранить |
 
-## Запуск из корня проекта
+## Локальный запуск
 
-Понадобятся Python 3.10+, Node.js 22.12+ с npm и PostgreSQL 17. Для запуска PostgreSQL через Compose нужен работающий Docker с Docker Compose. Сервер отдаёт собранный интерфейс и API на одном порту.
+Приложению нужны Python 3.10+, Node.js 22.12+ с npm и PostgreSQL 17. Если они уже установлены, переходите к настройке базы. Docker Compose можно использовать для запуска PostgreSQL по отдельной инструкции ниже.
 
-**Linux / WSL**
+### 1. Установите Python, Node.js и PostgreSQL
+
+**Ubuntu / WSL с Ubuntu**
 
 ```bash
+sudo apt update
+sudo apt install -y python3 python3-venv curl ca-certificates postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+sudo apt install -y postgresql-17
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.8/install.sh | bash
+. "$HOME/.nvm/nvm.sh"
+nvm install 22
+```
+
+**Windows PowerShell с WinGet**
+
+```powershell
+winget install --id Python.Python.3.12 --exact
+winget install --id OpenJS.NodeJS.LTS --exact
+winget install --id PostgreSQL.PostgreSQL.17 --exact --interactive
+```
+
+При установке PostgreSQL задайте пароль администратора `postgres` и оставьте порт `5432`. Откройте новое окно PowerShell, чтобы терминал увидел установленные программы.
+
+### 2. Создайте локальную базу
+
+В Ubuntu / WSL запустите PostgreSQL и откройте `psql` под администратором базы.
+
+```bash
+sudo service postgresql start
+sudo -u postgres psql
+```
+
+В Windows откройте `psql` из PowerShell и введите пароль администратора. Если PostgreSQL установлен в другую папку, укажите её в команде.
+
+```powershell
+& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -h localhost -U postgres -d postgres
+```
+
+В консоли `psql` создайте пользователя и базу. Команда `\password` предложит задать пароль для `ryadom`. Если роль `ryadom` уже есть, используйте её текущий пароль. Выполняйте `CREATE DATABASE` только для новой базы.
+
+```sql
+CREATE ROLE ryadom LOGIN;
+\password ryadom
+CREATE DATABASE ryadom OWNER ryadom;
+\q
+```
+
+Из корня проекта скопируйте настройки. Если `.env` уже есть, откройте существующий файл.
+
+```bash
+# Ubuntu / WSL
 cp -n .env.example .env
+```
+
+```powershell
+# Windows PowerShell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Замените `change_me_local` в `POSTGRES_PASSWORD` и `DATABASE_URL` на пароль пользователя `ryadom`. При другом имени пользователя, базы или порте обновите `DATABASE_URL` соответственно. Внутри URL используйте процентное кодирование спецсимволов пароля, например `%40` для `@`. Файл `.env` исключён из Git.
+
+### 3. Установите зависимости проекта и запустите приложение
+
+Выполните команды из корня проекта.
+
+**Ubuntu / WSL**
+
+```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv/bin/python -m uvicorn app.main:app --port 8008
 ```
 
 **Windows PowerShell**
 
 ```powershell
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-В файле `.env` укажите локальные имя пользователя, пароль и имя базы. Те же значения должны стоять в `DATABASE_URL`. Для существующего тома используйте учётные данные, с которыми он создавался. Файл `.env` исключён из Git.
-
-**Для обеих ОС**
-
-```sh
-docker compose up -d --wait db
-npm --prefix frontend ci
-npm --prefix frontend run build
-```
-
-При использовании локально установленного PostgreSQL создайте базу, принадлежащую пользователю из `DATABASE_URL`, и выполните обе команды npm. Сервер подключается к PostgreSQL по адресу из окружения или корневого `.env`.
-
-**Запустить сервер в Linux / WSL**
-
-```bash
-.venv/bin/python -m uvicorn app.main:app --port 8008
-```
-
-**Запустить сервер в PowerShell**
-
-```powershell
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8008
 ```
 
-Откройте http://127.0.0.1:8008. Документация API доступна по http://127.0.0.1:8008/docs. При каждом старте сервер создаёт отсутствующие таблицы и учебный профиль. Измерения сохраняются при повторном запуске. Существующая SQLite-база прежней версии остаётся отдельным файлом, автоматического переноса из неё нет.
+Откройте http://127.0.0.1:8008. Документация API доступна по http://127.0.0.1:8008/docs. FastAPI отдаёт собранный интерфейс и API. При запуске сервер создаёт отсутствующие таблицы и учебный профиль. Измерения остаются в PostgreSQL после перезапуска. У старой версии была отдельная база SQLite. Автоматического переноса записей из неё нет.
 
-Для разработки запустите API и в другом терминале выполните `npm --prefix frontend run dev`. Откройте локальный адрес, напечатанный Vite. Запросы к `/api` он пересылает на порт 8008.
+### PostgreSQL через Docker Compose
+
+Если у вас уже есть Docker с Compose, используйте контейнер для базы. Скопируйте `.env.example` в `.env` одной из команд выше и задайте пароль. Для существующего тома используйте учётные данные, с которыми он создавался. Порт `5432` должен быть свободен.
+
+```sh
+docker compose up -d --wait db
+```
+
+После запуска базы выполните шаг 3.
+
+### Разработка интерфейса
+
+Запустите API на порту 8008. В другом терминале из корня проекта выполните `npm --prefix frontend run dev` в Ubuntu / WSL или `npm.cmd --prefix frontend run dev` в PowerShell. Откройте адрес, который выведет Vite. Он пересылает запросы к `/api` на порт 8008.
 
 ## Как устроен проект
 
@@ -80,13 +138,17 @@ npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 ```
 
-Создайте отдельную базу с суффиксом `_test` один раз. Для Compose со значениями пользователя и базы из примера:
+В PowerShell используйте `npm.cmd` в обеих командах.
 
-```sh
-docker compose exec db createdb -U ryadom ryadom_test
+Один раз создайте отдельную базу с суффиксом `_test`. При локальной установке откройте `psql` от имени администратора, как в шаге 2, и выполните:
+
+```sql
+CREATE DATABASE ryadom_test OWNER ryadom;
 ```
 
-Для обычной установки PostgreSQL создайте такую же базу у своего пользователя. Подставьте свои пароль, имя и порт в команды ниже. Каждый прогон создаёт временную схему внутри тестовой базы. Браузерная проверка сама запускает сервер, перезапускает его с той же схемой и очищает схему при завершении.
+При запуске БД через Compose выполните из корня проекта `docker compose exec db createdb -U ryadom ryadom_test`.
+
+Подставьте свой пароль, имя пользователя и порт в `TEST_DATABASE_URL`. Каждый прогон создаёт временную схему внутри тестовой базы. Браузерная проверка сама запускает сервер, перезапускает его с той же схемой и очищает схему при завершении.
 
 **Linux / WSL**
 
