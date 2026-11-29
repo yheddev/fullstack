@@ -51,9 +51,11 @@ python3 -m venv .venv
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
-.venv/bin/python -m playwright install chromium
+.venv/bin/python -m playwright install --with-deps chromium
 .venv/bin/python tests/frontend_scenarios.py
 ```
+
+Флаг `--with-deps` устанавливает Chromium и системные библиотеки. В Ubuntu и Debian, в том числе в WSL, Playwright может запросить пароль для `sudo`. Если Chromium уже скачан, достаточно установить библиотеки командой `.venv/bin/python -m playwright install-deps chromium` и повторить запуск `tests/frontend_scenarios.py`.
 
 **Windows PowerShell**
 
@@ -64,6 +66,6 @@ python3 -m venv .venv
 .\.venv\Scripts\python.exe tests/frontend_scenarios.py
 ```
 
-В Linux при отсутствии системных библиотек Chromium используйте `playwright install --with-deps chromium` через Python из окружения. Для уже установленного браузера можно задать переменную `CHROMIUM_PATH`.
+Чтобы использовать другой установленный Chromium, укажите путь к нему в переменной `CHROMIUM_PATH`.
 
 Прежние руководства, отчёты и снимки экрана в `docs/` описывают лабораторные до перехода на SQLite и обычный JavaScript.
