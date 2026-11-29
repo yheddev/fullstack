@@ -1,6 +1,6 @@
 # Лабораторная № 2 — как устроены API и база данных
 
-> Архив прежней версии. Актуальные команды запуска приведены в README в корне проекта.
+> Архив второй лабораторной. Примеры кода относятся к коммиту `d5fa192`. Актуальные команды установки и проверки приведены в [README](../../README.md).
 
 [README и запуск](../../README.md) · [Лабораторная № 1](lab1.md) · [Лабораторная № 3](lab3.md)
 
@@ -35,36 +35,23 @@ flowchart LR
 
 Разделение позволяет изменить, например, проверку поля в схеме, не переписывая подключение к БД. В коде используются обычные синхронные функции и сессии SQLAlchemy.
 
-## 2. `config.py` и `compose.yaml`: откуда берётся подключение
+## 2. `config.py` и параметры подключения
 
-В [config.py](../../backend/app/config.py) класс `Settings` наследует `BaseSettings`. Он читает `database_url` из переменной окружения `DATABASE_URL` или файла `backend/.env`. Настоящие параметры не записаны в Python-код.
+В [config.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/config.py) класс `Settings` наследует `BaseSettings`. Он читает `database_url` из переменной окружения `DATABASE_URL` или файла `backend/.env`. Настоящие параметры не записаны в Python-код.
 
 ```python
 env_file=Path(__file__).resolve().parents[1] / ".env",
 ```
 
-`__file__` — путь текущего файла. `parents[1]` поднимается от `backend/app/config.py` к `backend`, поэтому `.env` ищется рядом с `requirements.txt`. `extra="ignore"` позволяет не учитывать настройки контейнера `POSTGRES_*`, которые тоже лежат в `.env`. Переменная окружения имеет приоритет над файлом.
+`__file__` — путь текущего файла. `parents[1]` поднимается от `backend/app/config.py` к `backend`, поэтому `.env` ищется рядом с `requirements.txt`. `extra="ignore"` позволяет не учитывать дополнительные параметры в `.env`. Переменная окружения имеет приоритет над файлом.
 
 Валидатор `check_database_url` требует начало `postgresql+psycopg://`. Здесь `postgresql` — СУБД, а `psycopg` — драйвер, через который SQLAlchemy с ней общается. Проверка строки не проверяет доступность сервера или правильность пароля. Объект `settings = Settings()` создаётся при импорте; если обязательная настройка отсутствует, приложение не запустится.
 
-[compose.yaml](../../compose.yaml) запускает только PostgreSQL, а Python запускается отдельной командой на компьютере. `env_file` передаёт контейнеру имя БД, пользователя и пароль. В записи `127.0.0.1:5432:5432` слева указан локальный адрес и порт компьютера, справа — порт контейнера. Том `postgres_data` хранит данные отдельно от контейнера, а `healthcheck` вызывает `pg_isready` для проверки готовности БД.
-
-Поэтому перезапуск не стирает записи. Но изменение пароля в `.env` не меняет пароль в уже созданной БД: `POSTGRES_*` используются при первоначальном заполнении тома.
-
-### Если PostgreSQL установлен без Docker
-
-В pgAdmin или `psql` под администратором создайте пользователя и БД, подставив свой локальный пароль:
-
-```sql
-CREATE USER ryadom WITH PASSWORD 'your_local_password';
-CREATE DATABASE ryadom OWNER ryadom;
-```
-
-В `backend/.env` укажите `DATABASE_URL=postgresql+psycopg://ryadom:your_local_password@localhost:5432/ryadom`. Затем выполните создание таблиц и запуск Python из README; Docker в этом варианте не нужен.
+Локальную базу и пользователя PostgreSQL создают заранее. Настройки приложения указывают в `DATABASE_URL`. Изменение пароля в `.env` меняет параметры подключения приложения. Пароль самой роли меняют в PostgreSQL. [Настройка локальной базы для текущей версии](../../README.md#2-создайте-локальную-базу)
 
 ## 3. `database.py`: engine, Session и `yield`
 
-В [database.py](../../backend/app/database.py) есть три разных объекта, которые не стоит путать:
+В [database.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/database.py) есть три разных объекта, которые не стоит путать:
 
 - `Base` — родитель классов таблиц. В его `metadata` SQLAlchemy собирает описание моделей.
 - `engine` — общий объект подключения и пула соединений. Он создаётся один на процесс, но это не одна сессия на все запросы.
@@ -92,7 +79,7 @@ def get_db():
 
 ## 4. `models.py`: таблицы и связь «один ко многим»
 
-В [models.py](../../backend/app/models.py) классы `Profile` и `Measurement` наследуют `Base`. `__tablename__` задаёт имя таблицы. Объект `Profile` представляет строку профиля, объект `Measurement` — строку измерения.
+В [models.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/models.py) классы `Profile` и `Measurement` наследуют `Base`. `__tablename__` задаёт имя таблицы. Объект `Profile` представляет строку профиля, объект `Measurement` — строку измерения.
 
 ```python
 id: Mapped[int] = mapped_column(primary_key=True)
@@ -125,7 +112,7 @@ profile_id: Mapped[int] = mapped_column(
 
 Модель SQLAlchemy описывает **хранение в таблице**, схема Pydantic — **данные на границе API**. Они похожи по полям, но решают разные задачи. Создание Pydantic-объекта ещё ничего не записывает в PostgreSQL.
 
-В [schemas.py](../../backend/app/schemas.py) `ProfileWrite` и `MeasurementWrite` описывают тело создания или изменения. `ProfileRead` и `MeasurementRead` наследуют эти поля и добавляют серверные данные: ID, а у профиля ещё дату создания.
+В [schemas.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/schemas.py) `ProfileWrite` и `MeasurementWrite` описывают тело создания или изменения. `ProfileRead` и `MeasurementRead` наследуют эти поля и добавляют серверные данные: ID, а у профиля ещё дату создания.
 
 ```python
 value: float | None = Field(default=None, gt=0, allow_inf_nan=False, strict=True)
@@ -141,9 +128,9 @@ value: float | None = Field(default=None, gt=0, allow_inf_nan=False, strict=True
 
 ## 6. `main.py` и роутеры: как запрос попадает в функцию
 
-Команда `uvicorn app.main:app` загружает объект `app` из [main.py](../../backend/app/main.py). В нём создаётся `FastAPI`, затем `include_router` подключает маршруты профилей и измерений. Документация `/docs` строится по этим маршрутам и схемам.
+Команда `uvicorn app.main:app` загружает объект `app` из [main.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/main.py). В нём создаётся `FastAPI`, затем `include_router` подключает маршруты профилей и измерений. Документация `/docs` строится по этим маршрутам и схемам.
 
-Фрагмент [routers/measurements.py](../../backend/app/routers/measurements.py):
+Фрагмент [routers/measurements.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/routers/measurements.py):
 
 ```python
 @router.post("", response_model=MeasurementRead, status_code=201)
@@ -167,7 +154,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 ## 7. `crud.py`: создание и чтение
 
-Создание измерения в [crud.py](../../backend/app/crud.py):
+Создание измерения в [crud.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/crud.py):
 
 ```python
 def create_measurement(db: Session, data: MeasurementWrite):
@@ -238,51 +225,30 @@ for field, value in data.model_dump().items():
 
 ## 10. `init_db.py`: как создаются таблицы
 
-В [init_db.py](../../backend/app/init_db.py) сначала импортируются модели. При этом классы регистрируют свои таблицы в `Base.metadata`. Затем выполняется:
+В [init_db.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/app/init_db.py) сначала импортируются модели. При этом классы регистрируют свои таблицы в `Base.metadata`. Затем выполняется:
 
 ```python
 if __name__ == "__main__":
     Base.metadata.create_all(bind=engine)
 ```
 
-Условие срабатывает при `python -m app.init_db`, но не при простом импорте модуля. `create_all` создаёт отсутствующие таблицы с описанными ключами и ограничениями. Существующие записи не удаляются. Сама база должна быть создана заранее: в основном варианте её создаёт контейнер PostgreSQL при первом запуске.
+Условие срабатывает при `python -m app.init_db`, но не при простом импорте модуля. `create_all` создаёт отсутствующие таблицы с описанными ключами и ограничениями. Существующие записи не удаляются. Базу PostgreSQL создают заранее.
 
 `create_all` не обновляет автоматически структуру существующих столбцов. Для таких изменений в дальнейшем нужны миграции. Сервер не вызывает этот скрипт сам, поэтому порядок первого запуска — БД, создание таблиц, Uvicorn.
 
 ## 11. Как устроены тесты
 
-В [tests/conftest.py](../../backend/tests/conftest.py) описаны **фикстуры** — подготовка, которой пользуются тесты. Сначала проверяется `TEST_DATABASE_URL`: нужна PostgreSQL с именем БД, оканчивающимся на `_test`. Перед импортом приложения эта строка записывается в `DATABASE_URL`, поэтому engine создаётся для тестовой базы.
+В [tests/conftest.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/tests/conftest.py) описаны **фикстуры** — подготовка, которой пользуются тесты. Сначала проверяется `TEST_DATABASE_URL`: нужна PostgreSQL с именем БД, оканчивающимся на `_test`. Перед импортом приложения эта строка записывается в `DATABASE_URL`, поэтому engine создаётся для тестовой базы.
 
 Фикстура `tables` с `scope="session"` создаёт таблицы один раз на запуск pytest, после `yield` удаляет их и освобождает engine. Фикстура `client` перед каждым тестом удаляет сначала измерения, затем профили: обратный порядок нарушил бы внешний ключ. `TestClient(app)` позволяет обращаться к приложению без отдельного процесса Uvicorn, но PostgreSQL используется настоящая.
 
-В [test_api.py](../../backend/tests/test_api.py) `client.post(...)` выполняет запрос, `response.json()` читает ответ, а `assert` проверяет ожидание. `@pytest.mark.parametrize` повторяет один тест с разными входными данными — например, для всех пяти типов измерений.
+В [test_api.py](https://github.com/yheddev/fullstack/blob/d5fa192/backend/tests/test_api.py) `client.post(...)` выполняет запрос, `response.json()` читает ответ, а `assert` проверяет ожидание. `@pytest.mark.parametrize` повторяет один тест с разными входными данными — например, для всех пяти типов измерений.
 
 Проверка не ограничивается статусом `201`: отдельная `SessionLocal()` читает созданную строку и сравнивает значения. Это подтверждает, что данные действительно зафиксированы в БД. Отдельные тесты обходят Pydantic и пытаются сохранить неверные ORM-объекты напрямую: ожидаемый `IntegrityError` проверяет именно ограничения PostgreSQL. Есть проверки смены типа, фильтров, удаления связанных записей и сохранения прежних данных после неудачного обновления.
 
-### Запуск тестов
-Тесты используют настоящую PostgreSQL и **очищают таблицы в тестовой БД**. Создайте отдельную БД, из корня проекта:
+### Запуск тестов текущей версии
 
-```bash
-docker compose exec db createdb -U ryadom ryadom_test
-```
-
-Из папки `backend`, macOS / Linux:
-
-```bash
-.venv/bin/python -m pip install -r requirements-dev.txt
-export TEST_DATABASE_URL='postgresql+psycopg://ryadom:YOUR_PASSWORD@localhost:5432/ryadom_test'
-.venv/bin/python -m pytest -q
-```
-
-Windows PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-$env:TEST_DATABASE_URL = "postgresql+psycopg://ryadom:YOUR_PASSWORD@localhost:5432/ryadom_test"
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-Замените `YOUR_PASSWORD` локальным паролем из `.env`. Запущенный Uvicorn для тестов не нужен. Если `TEST_DATABASE_URL` отсутствует или имя БД не оканчивается на `_test`, тесты отказываются запускаться. Это отдельная пустая БД для тестов; не указывайте в этой переменной БД с нужными данными.
+Создайте отдельную локальную базу PostgreSQL, имя которой заканчивается на `_test`, и укажите её в `TEST_DATABASE_URL`. Команды для Ubuntu / WSL и Windows приведены в разделе [«Проверка»](../../README.md#проверка).
 
 Покрыты CRUD обеих сущностей, все пять типов измерений, чтение результата из отдельной SQLAlchemy-сессии, смена типа и владельца записи, фильтры, сортировка, страницы списка, неверный ввод, отсутствующие записи, запрет удаления связанного профиля и ограничения самой PostgreSQL при обходе API. Неудачное обновление оставляет прежнюю запись без изменений.
 
