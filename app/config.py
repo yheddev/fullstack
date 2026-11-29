@@ -22,4 +22,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-JOURNAL_PROFILE_ID = 1

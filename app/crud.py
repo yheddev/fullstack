@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Measurement, Profile
+from app.models import Measurement, Profile, ProfileOwner
 from app.schemas import MeasurementWrite, ProfileWrite
 
 
@@ -19,20 +19,26 @@ def save_changes(db: Session):
         ) from None
 
 
+def owned_profiles(db: Session):
+    return select(ProfileOwner.profile_id).where(ProfileOwner.user_id == db.info["user_id"])
+
+
 def get_profile(db: Session, profile_id: int):
-    profile = db.get(Profile, profile_id)
+    profile = db.scalar(select(Profile).where(Profile.id == profile_id, Profile.id.in_(owned_profiles(db))))
     if profile is None:
         raise HTTPException(status_code=404, detail="Профиль не найден")
     return profile
 
 
 def list_profiles(db: Session, offset: int, limit: int):
-    return db.scalars(select(Profile).order_by(Profile.id).offset(offset).limit(limit)).all()
+    return db.scalars(select(Profile).where(Profile.id.in_(owned_profiles(db))).order_by(Profile.id).offset(offset).limit(limit)).all()
 
 
 def create_profile(db: Session, data: ProfileWrite):
     profile = Profile(name=data.name)
     db.add(profile)
+    db.flush()
+    db.add(ProfileOwner(profile_id=profile.id, user_id=db.info["user_id"]))
     save_changes(db)
     db.refresh(profile)
     return profile
@@ -53,14 +59,15 @@ def delete_profile(db: Session, profile_id: int):
 
 
 def get_measurement(db: Session, measurement_id: int, profile_id=None):
-    measurement = db.get(Measurement, measurement_id)
+    measurement = db.scalar(select(Measurement).where(Measurement.id == measurement_id,
+                                                   Measurement.profile_id.in_(owned_profiles(db))))
     if measurement is None or (profile_id is not None and measurement.profile_id != profile_id):
         raise HTTPException(status_code=404, detail="Измерение не найдено")
     return measurement
 
 
 def list_measurements(db: Session, profile_id, measurement_type, offset: int, limit: int):
-    query = select(Measurement)
+    query = select(Measurement).where(Measurement.profile_id.in_(owned_profiles(db)))
     if profile_id is not None:
         get_profile(db, profile_id)
         query = query.where(Measurement.profile_id == profile_id)

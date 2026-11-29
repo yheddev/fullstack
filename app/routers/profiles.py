@@ -1,14 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Response
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Path, Query, Response
 
 from app import crud
-from app.database import get_db
+from app.routers.auth import PrivateDb as Db
 from app.schemas import ProfileRead, ProfileWrite
 
 router = APIRouter(prefix="/api/profiles", tags=["Профили"])
-Db = Annotated[Session, Depends(get_db)]
 ProfileId = Annotated[int, Path(gt=0, le=2147483647)]
 
 

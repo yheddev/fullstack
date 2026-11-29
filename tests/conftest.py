@@ -32,6 +32,11 @@ def client():
             db.execute(delete(Measurement))
             db.execute(delete(Profile))
             db.commit()
+        from uuid import uuid4
+        credentials = {"login": uuid4().hex, "password": "test-password"}
+        assert test_client.post("/api/auth/register", json=credentials).status_code == 201
+        token = test_client.post("/api/auth/login", json=credentials).json()["access_token"]
+        test_client.headers["Authorization"] = "Bearer " + token
         yield test_client
 
 

@@ -26,7 +26,7 @@ def server(db, port):
     try:
         for _ in range(100):
             try:
-                with urlopen(url + "/api/profiles", timeout=1):
+                with urlopen(url + "/openapi.json", timeout=1):
                     break
             except URLError:
                 if process.poll() is not None:
@@ -64,6 +64,10 @@ def run():
         page.on("pageerror", lambda error: errors.append(str(error)))
         with server(db, port) as url:
             page.goto(url)
+            page.get_by_text("Зарегистрироваться").click()
+            page.get_by_label("Логин").fill("journal-test")
+            page.get_by_label("Пароль").fill("example-password")
+            page.get_by_role("button", name="Создать аккаунт").click()
             expect(page.get_by_text("Пока нет записей")).to_have_count(5)
             page.keyboard.press("Tab")
             expect(page.get_by_text("К содержимому")).to_be_focused()
@@ -82,9 +86,20 @@ def run():
             expect(page.get_by_text("По вашему запросу ничего не найдено")).to_be_visible()
             page.get_by_text("Сбросить").click()
             expect(rows).to_have_count(5)
-            recent = rows.first.inner_text()
+            # Имитируем истечение access JWT в открытой вкладке и наблюдаем обновление.
+            def expire_once(route):
+                route.fulfill(status=401, json={"detail": "Требуется вход"})
+
+            page.route("**/api/journal-profile", expire_once, times=1)
+            with page.expect_response(lambda r: r.url.endswith("/api/auth/refresh") and r.status == 200):
+                page.get_by_role("link", name="Главная", exact=True).click()
+            expect(page.locator(".pressure.metric")).to_contain_text("120/80")
+            page.get_by_role("link", name="История", exact=True).click()
+            expect(rows).to_have_count(5)
+            expect(page.get_by_role("heading", name="История измерений")).to_be_visible()
+            recent_note = rows.first.locator("span").first.inner_text()
             page.get_by_label("Порядок записей").select_option("asc")
-            assert rows.last.inner_text() == recent
+            expect(rows.last).to_contain_text(recent_note)
 
             rows.filter(has_text="120/80").get_by_text("Изменить").click()
             expect(page.get_by_label("Верхнее давление")).to_have_value("120")
@@ -147,6 +162,14 @@ def run():
             page.unroute("**/api/measurements?*")
             page.get_by_text("Повторить загрузку").click()
             expect(page.locator(".record")).to_have_count(5)
+            page.get_by_role("button", name="Выйти").click()
+            expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
+            page.goto(url + "/measurements/new")
+            expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
+            page.get_by_label("Логин").fill("journal-test")
+            page.get_by_label("Пароль").fill("example-password")
+            page.get_by_role("button", name="Войти").click()
+            expect(page.locator(".metric.pressure")).to_be_visible()
             assert not errors, errors
         browser.close()
     print("Проверки интерфейса в Chromium прошли.")

@@ -5,13 +5,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
+from app import crud
+from app.schemas import ProfileWrite
+from app.routers.auth import PrivateDb
 
-from app.config import JOURNAL_PROFILE_ID
 from app.database import Base, engine
-from app.models import Profile
-from app.routers import measurements, profiles
+from app.models import User
+from app.routers import auth, measurements, profiles
 
 WEB = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
@@ -19,18 +20,12 @@ WEB = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(app):
     Base.metadata.create_all(engine)
-    with engine.begin() as connection:
-        profile = insert(Profile).values(id=JOURNAL_PROFILE_ID, name="Личный профиль")
-        connection.execute(profile.on_conflict_do_nothing())
-        # В существующей БД последовательность id уже может быть далеко впереди.
-        connection.execute(text("SELECT nextval('profiles_id_seq') FROM profiles_id_seq "
-                                "WHERE last_value = :profile_id AND NOT is_called"),
-                           {"profile_id": JOURNAL_PROFILE_ID})
     yield
     engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan, title="Рядом — API журнала здоровья", version="2.0.0")
+app.include_router(auth.router)
 app.include_router(profiles.router)
 app.include_router(measurements.router)
 
@@ -49,8 +44,12 @@ async def validation_error(request: Request, error: RequestValidationError):
 
 
 @app.get("/api/journal-profile")
-def journal_profile():
-    return {"id": JOURNAL_PROFILE_ID}
+def journal_profile(db: PrivateDb):
+    # Сериализуем первое открытие журнала в нескольких вкладках.
+    db.scalar(select(User.id).where(User.id == db.info["user_id"]).with_for_update())
+    profiles = crud.list_profiles(db, 0, 1)
+    profile = profiles[0] if profiles else crud.create_profile(db, ProfileWrite(name="Личный профиль"))
+    return {"id": profile.id}
 
 
 if WEB.is_dir():
@@ -60,6 +59,7 @@ if WEB.is_dir():
     def favicon():
         return FileResponse(WEB / "favicon.svg")
 
+    @app.get("/login", include_in_schema=False)
     @app.get("/", include_in_schema=False)
     @app.get("/measurements", include_in_schema=False)
     @app.get("/measurements/new", include_in_schema=False)

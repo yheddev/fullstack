@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { loadUser, setAccess } from "../shared/session";
+import { Login } from "../pages/Login";
 import { createTheme, ThemeProvider, Button } from "@mui/material";
 import {
   createBrowserRouter,
@@ -22,6 +25,18 @@ import "./style.css";
 
 function Layout() {
   const navigation = useNavigation();
+  const user = useLoaderData<Awaited<ReturnType<typeof loadUser>>>();
+  const [error, setError] = useState("");
+  async function logout() {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error();
+      setAccess("");
+      location.replace("/login");
+    } catch {
+      setError("Не удалось выйти. Повторите попытку.");
+    }
+  }
   return (
     <>
       <a className="skip" href="#content">
@@ -43,10 +58,12 @@ function Layout() {
         </nav>
       </aside>
       <header>
-        Домашний мониторинг <span>Личный журнал</span>
+        Домашний мониторинг <span>{user.login}</span>
+        <Button onClick={logout}>Выйти</Button>
       </header>
       <main id="content" tabIndex={-1}>
         {navigation.state === "loading" && <Loading />}
+        {error && <p role="alert">{error}</p>}
         <Outlet />
       </main>
     </>
@@ -72,8 +89,11 @@ function Edit() {
 }
 
 const router = createBrowserRouter([
+  { path: "/login", element: <Login /> },
   {
     element: <Layout />,
+    loader: loadUser,
+    errorElement: <LoadError />,
     hydrateFallbackElement: <Loading />,
     children: [
       {

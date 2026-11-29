@@ -1,3 +1,5 @@
+import { privateRequest } from "../shared/session";
+
 export const types = {
   pulse: ["Пульс", "уд/мин"],
   pressure: ["Давление", "мм рт. ст."],
@@ -20,7 +22,7 @@ export type MeasurementInput = CommonFields &
 export type Measurement = MeasurementInput & { id: number; profile_id: number };
 
 async function request(url: string, options?: RequestInit) {
-  const response = await fetch(url, options);
+  const response = await privateRequest(url, options);
   if (!response.ok) {
     const body = await response.json();
     throw new Error(body.detail || "Ошибка запроса");
