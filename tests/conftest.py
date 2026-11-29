@@ -3,28 +3,30 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
-from sqlalchemy.engine import make_url
-
-from tempfile import TemporaryDirectory
-
-temporary_db = TemporaryDirectory()
-os.environ["RYADOM_DB"] = temporary_db.name + "/tests.sqlite3"
-
-from app.database import Base, SessionLocal, engine  # noqa: E402
-from app.main import app  # noqa: E402
-from app.models import Measurement, Profile  # noqa: E402
+from database_fixture import isolated_database
 
 
 @pytest.fixture(scope="session", autouse=True)
 def tables():
-    Base.metadata.create_all(engine)
+    from app.database import engine
     yield
-    Base.metadata.drop_all(engine)
     engine.dispose()
+
+
+def pytest_configure(config):
+    # Импорт приложения при сборе тестов уже должен видеть тестовую схему.
+    from contextlib import ExitStack
+    stack = ExitStack()
+    config.add_cleanup(stack.close)
+    os.environ["DATABASE_URL"] = stack.enter_context(isolated_database())
 
 
 @pytest.fixture
 def client():
+    from app.database import SessionLocal
+    from app.main import app
+    from app.models import Measurement, Profile
+
     with TestClient(app) as test_client:
         with SessionLocal() as db:
             db.execute(delete(Measurement))

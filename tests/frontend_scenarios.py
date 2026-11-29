@@ -7,7 +7,7 @@ import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from database_fixture import isolated_database
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -21,7 +21,7 @@ def server(db, port):
     url = f"http://127.0.0.1:{port}"
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)],
-        cwd=ROOT, env={**os.environ, "RYADOM_DB": str(db)}, stdout=subprocess.DEVNULL,
+        cwd=ROOT, env={**os.environ, "DATABASE_URL": db}, stdout=subprocess.DEVNULL,
     )
     try:
         for _ in range(100):
@@ -57,8 +57,7 @@ def run():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    with TemporaryDirectory() as directory, sync_playwright() as playwright:
-        db = Path(directory) / "journal.sqlite3"
+    with isolated_database() as db, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or shutil.which("chromium"))
         page = browser.new_page(timezone_id="Europe/Moscow")
         errors = []
@@ -88,25 +87,30 @@ def run():
             assert rows.last.inner_text() == recent
 
             rows.filter(has_text="120/80").get_by_text("Изменить").click()
-            page.get_by_label("Верхнее давление").fill("124")
+            expect(page.get_by_label("Верхнее давление")).to_have_value("120")
+            page.goto(page.url)
+            page.reload()
+            expect(page.get_by_label("Нижнее давление")).to_have_value("80")
+            page.get_by_label("Верхнее давление").fill("125")
+            page.get_by_label("Нижнее давление").fill("85")
             page.route("**/api/measurements/*", lambda route: route.fulfill(status=503, json={"detail": "Ошибка"}))
             page.get_by_text("Сохранить изменения").click()
             expect(page.get_by_text("Не удалось сохранить", exact=False)).to_be_visible()
-            expect(page.get_by_label("Верхнее давление")).to_have_value("124")
+            expect(page.get_by_label("Верхнее давление")).to_have_value("125")
             page.unroute("**/api/measurements/*")
             page.get_by_text("Сохранить изменения").click()
-            expect(rows.filter(has_text="124/80")).to_be_visible()
+            expect(rows.filter(has_text="125/85")).to_be_visible()
             page.reload()
-            expect(rows.filter(has_text="124/80")).to_be_visible()
+            expect(rows.filter(has_text="125/85")).to_be_visible()
             page.goto(url)
-            expect(page.locator(".pressure.metric")).to_contain_text("124/80")
+            expect(page.locator(".pressure.metric")).to_contain_text("125/85")
             expect(page.locator(".temperature.metric")).to_contain_text("36,7")
 
         with server(db, port) as url:
             page.reload()
-            expect(page.locator(".pressure.metric")).to_contain_text("124/80")
+            expect(page.locator(".pressure.metric")).to_contain_text("125/85")
             page.get_by_role("link", name="История", exact=True).click()
-            row = page.locator(".record").filter(has_text="124/80")
+            row = page.locator(".record").filter(has_text="125/85")
             row.get_by_text("Удалить").click()
             page.get_by_role("dialog").get_by_text("Отмена").click()
             expect(row).to_be_visible()
@@ -124,9 +128,10 @@ def run():
             page.goto(url + "/measurements/new")
             page.get_by_label("Значение").fill("72.5")
             page.get_by_role("button", name="Сохранить").click()
-            assert not page.get_by_label("Значение").evaluate("node => node.validity.valid")
+            expect(page.get_by_role("alert")).to_have_text("Введите целое положительное число.")
             create(page, url, "pressure", ("119", "79"), "Мобильная запись")
             page.get_by_text("Изменить", exact=True).first.click()
+            expect(page.get_by_role("heading", name="Редактировать измерение")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.get_by_label("Тип показателя").select_option("weight")
             page.get_by_label("Значение").fill("70,5")

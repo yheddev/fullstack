@@ -1,38 +1,23 @@
-import os
-from datetime import timezone
-from pathlib import Path
-
-from sqlalchemy import DateTime, URL, create_engine, event
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
-from sqlalchemy.types import TypeDecorator
+
+from app.config import settings
 
 
 class Base(DeclarativeBase):
     pass
 
 
-class UTCDateTime(TypeDecorator):
-    """SQLite хранит время без смещения. В API и Python используем UTC."""
-    impl = DateTime
-    cache_ok = True
-
-    def process_bind_param(self, value, dialect):
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
-
-    def process_result_value(self, value, dialect):
-        return value.replace(tzinfo=timezone.utc)
-
-
-path = Path(os.environ.get("RYADOM_DB", Path(__file__).resolve().parents[1] / "journal.sqlite3"))
-engine = create_engine(URL.create("sqlite", database=str(path)))
+url = make_url(settings.database_url)
+options = (str(url.query.get("options", "")) + " -c timezone=UTC").strip()
+engine = create_engine(url.update_query_dict({"options": options}), pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine)
 
 
-@event.listens_for(engine, "connect")
-def enable_foreign_keys(connection, _):
-    connection.execute("PRAGMA foreign_keys=ON")
-
-
 def get_db():
-    with SessionLocal() as db:
+    db = SessionLocal()
+    try:
         yield db
+    finally:
+        db.close()
