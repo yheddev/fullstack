@@ -35,9 +35,3 @@ export async function privateRequest(url: string, options?: RequestInit) {
   }
   return send();
 }
-
-export async function loadUser(): Promise<{ id: number; login: string }> {
-  const response = await privateRequest("/api/auth/me");
-  if (!response.ok) throw new Error("Не удалось загрузить пользователя");
-  return response.json();
-}

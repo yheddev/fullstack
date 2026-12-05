@@ -53,6 +53,46 @@ def create(page, url, kind, value, note):
     expect(page.locator(".record").filter(has_text=note)).to_be_visible()
 
 
+def check_cabinet(page, url):
+    # Ранее присвоенное имя отличается и от логина, и от имени по умолчанию.
+    token = page.request.post(url + "/api/auth/refresh").json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    profile_id = page.request.get(url + "/api/journal-profile", headers=headers).json()["id"]
+    path = f"/api/profiles/{profile_id}"
+    name = "Мой домашний журнал"
+    assert page.request.put(url + path, headers=headers, data={"name": name}).status == 200
+    menu = page.get_by_role("navigation").get_by_role("link", name="Личный кабинет")
+    page.route("**" + path, lambda route: route.fulfill(status=503, json={"detail": "Ошибка чтения"}), times=1)
+    menu.click()
+    expect(page.get_by_role("alert")).to_contain_text("Ошибка чтения")
+    page.get_by_role("button", name="Повторить загрузку").click()
+    expect(page.locator("dd")).to_have_text(["journal-test", name])
+    response = page.reload()
+    assert response.status == 200 and "text/html" in response.headers["content-type"]
+    expect(page.get_by_role("heading", name="Личный кабинет")).to_be_visible()
+    expect(page.locator("dd")).to_have_text(["journal-test", name])
+    page.get_by_role("link", name="История", exact=True).click()
+    expect(page.get_by_role("heading", name="История измерений")).to_be_visible()
+    menu.click()
+    expect(page.locator("dd")).to_have_text(["journal-test", name])
+
+
+def check_second_account(page, url):
+    page.get_by_role("button", name="Выйти").click()
+    expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
+    page.goto(url + "/profile")
+    expect(page).to_have_url(url + "/login")
+    assert page.request.post(url + "/api/auth/refresh").status == 401
+    page.get_by_text("Зарегистрироваться").click()
+    page.get_by_label("Логин").fill("second-journal")
+    page.get_by_label("Пароль").fill("another-example-password")
+    page.get_by_role("button", name="Создать аккаунт").click()
+    expect(page.get_by_text("Пока нет записей")).to_have_count(5)
+    page.get_by_role("navigation").get_by_role("link", name="Личный кабинет").click()
+    expect(page.locator("dd")).to_have_text(["second-journal", "Личный профиль"])
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def check_form_bounds(page, url):
     for kind, field, low, high, below, above in [
         ("pulse", "Значение", "10", "350", "9", "351"),
@@ -92,7 +132,9 @@ def run():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         with server(db, port) as url:
-            page.goto(url)
+            response = page.goto(url + "/profile")
+            assert response.status == 200 and "text/html" in response.headers["content-type"]
+            expect(page).to_have_url(url + "/login")
             page.get_by_text("Зарегистрироваться").click()
             page.get_by_label("Логин").fill("journal-test")
             page.get_by_label("Пароль").fill("example-password")
@@ -220,7 +262,11 @@ def run():
             page.get_by_label("Пароль").fill("example-password")
             page.get_by_role("button", name="Войти").click()
             expect(page.locator(".metric.pressure")).to_be_visible()
+            check_cabinet(page, url)
             check_form_bounds(page, url)
+            page.get_by_role("link", name="Личный кабинет").click()
+            expect(page.locator("dd")).to_have_text(["journal-test", "Мой домашний журнал"])
+            check_second_account(page, url)
             assert not errors, errors
         browser.close()
     print("Проверки интерфейса в Chromium прошли.")

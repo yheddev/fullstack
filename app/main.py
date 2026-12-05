@@ -59,6 +59,7 @@ if WEB.is_dir():
     def favicon():
         return FileResponse(WEB / "favicon.svg")
 
+    @app.get("/profile", include_in_schema=False)
     @app.get("/login", include_in_schema=False)
     @app.get("/", include_in_schema=False)
     @app.get("/measurements", include_in_schema=False)
