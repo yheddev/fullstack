@@ -67,6 +67,8 @@ header {
   font-size: 14px;
 }
 header span {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: #f1ecf8;
   padding: 0 10px;
   border-radius: 15px;
@@ -207,6 +209,22 @@ time {
   padding: 22px;
   margin: 14px 0;
 }
+.profile-details {
+  max-width: 600px;
+}
+.profile-details dt {
+  color: #685f70;
+  font-size: 14px;
+}
+.profile-details dd {
+  margin: 3px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.profile-details dd + dt {
+  margin-top: 20px;
+}
 #filters {
   display: flex;
   flex-wrap: wrap;
@@ -274,6 +292,7 @@ p:empty {
   }
   nav {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
     margin: 8px 0 0;
   }

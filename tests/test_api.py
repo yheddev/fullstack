@@ -205,3 +205,39 @@ def test_scoped_record_access(client, profile_id):
     assert client.put(path, params=query, json=pulse(profile_id)).status_code == 404
     assert client.delete(path, params=query).status_code == 404
     assert client.get(path).json() == created
+
+
+@pytest.mark.parametrize("kind,field,other,low,high,step", [
+    ("pulse", "value", {}, 10, 350, 1),
+    ("temperature", "value", {}, 20, 50, 0.1),
+    ("sugar", "value", {}, 0.1, 100, 0.01),
+    ("weight", "value", {}, 0.2, 700, 0.1),
+    ("pressure", "systolic", {"diastolic": 10}, 20, 350, 1),
+    ("pressure", "diastolic", {"systolic": 350}, 10, 250, 1),
+])
+def test_write_bounds(client, profile_id, kind, field, other, low, high, step):
+    data = pulse(profile_id, type=kind, value=None, **other)
+    collection = "/api/measurements"
+    existing = client.post(collection, json=pulse(profile_id)).json()["id"]
+    for value, valid in ((low, True), (high, True), (low-step, False), (high+step, False)):
+        data[field] = value
+        assert client.post(collection, json=data).status_code == (201 if valid else 422)
+        assert client.put(f"{collection}/{existing}", json=data).status_code == (200 if valid else 422)
+
+
+@pytest.mark.parametrize("upper,lower", [(80, 120), (80, 80)])
+def test_pressure_order(client, profile_id, upper, lower):
+    data = pulse(profile_id, type="pressure", value=None, systolic=upper, diastolic=lower)
+    assert client.post("/api/measurements", json=data).status_code == 422
+
+
+def test_read_existing_out_of_range_value(client, profile_id):
+    from datetime import datetime, timezone
+    with SessionLocal() as db:
+        row = Measurement(profile_id=profile_id, type="temperature", value=365,
+                          measured_at=datetime.now(timezone.utc), note="Прежняя запись")
+        db.add(row)
+        db.commit()
+        path = f"/api/measurements/{row.id}"
+    assert client.get(path).json()["value"] == 365
+    assert client.get("/api/measurements").json()[0]["value"] == 365

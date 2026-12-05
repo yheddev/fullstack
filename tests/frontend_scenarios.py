@@ -53,6 +53,75 @@ def create(page, url, kind, value, note):
     expect(page.locator(".record").filter(has_text=note)).to_be_visible()
 
 
+def check_cabinet(page, url):
+    # Ранее присвоенное имя отличается и от логина, и от имени по умолчанию.
+    token = page.request.post(url + "/api/auth/refresh").json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    profile_id = page.request.get(url + "/api/journal-profile", headers=headers).json()["id"]
+    path = f"/api/profiles/{profile_id}"
+    name = "Мой домашний журнал"
+    assert page.request.put(url + path, headers=headers, data={"name": name}).status == 200
+    menu = page.get_by_role("navigation").get_by_role("link", name="Личный кабинет")
+    page.route("**" + path, lambda route: route.fulfill(status=503, json={"detail": "Ошибка чтения"}), times=1)
+    menu.click()
+    expect(page.get_by_role("alert")).to_contain_text("Ошибка чтения")
+    page.get_by_role("button", name="Повторить загрузку").click()
+    expect(page.locator("dd")).to_have_text(["journal-test", name])
+    response = page.reload()
+    assert response.status == 200 and "text/html" in response.headers["content-type"]
+    expect(page.get_by_role("heading", name="Личный кабинет")).to_be_visible()
+    expect(page.locator("dd")).to_have_text(["journal-test", name])
+    page.get_by_role("link", name="История", exact=True).click()
+    expect(page.get_by_role("heading", name="История измерений")).to_be_visible()
+    menu.click()
+    expect(page.locator("dd")).to_have_text(["journal-test", name])
+
+
+def check_second_account(page, url):
+    page.get_by_role("button", name="Выйти").click()
+    expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
+    page.goto(url + "/profile")
+    expect(page).to_have_url(url + "/login")
+    assert page.request.post(url + "/api/auth/refresh").status == 401
+    page.get_by_text("Зарегистрироваться").click()
+    page.get_by_label("Логин").fill("second-journal")
+    page.get_by_label("Пароль").fill("another-example-password")
+    page.get_by_role("button", name="Создать аккаунт").click()
+    expect(page.get_by_text("Пока нет записей")).to_have_count(5)
+    page.get_by_role("navigation").get_by_role("link", name="Личный кабинет").click()
+    expect(page.locator("dd")).to_have_text(["second-journal", "Личный профиль"])
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def check_form_bounds(page, url):
+    for kind, field, low, high, below, above in [
+        ("pulse", "Значение", "10", "350", "9", "351"),
+        ("temperature", "Значение", "20", "50", "19,9", "50.1"),
+        ("sugar", "Значение", "0,1", "100", "0.09", "100,01"),
+        ("weight", "Значение", "0.2", "700", "0,1", "700.1"),
+        ("pressure", "Верхнее давление", "20", "350", "19", "351"),
+        ("pressure", "Нижнее давление", "10", "250", "9", "251"),
+    ]:
+        for valid, invalid in ((low, below), (high, above)):
+            page.goto(url + "/measurements/new")
+            page.get_by_label("Тип показателя").select_option(kind)
+            if kind == "pressure":
+                page.get_by_label("Верхнее давление").fill("350")
+                page.get_by_label("Нижнее давление").fill("10")
+            value = page.get_by_label(field)
+            value.fill(invalid)
+            note = f"{kind} {field} {valid}"
+            page.get_by_label("Заметка").fill(note)
+            save = page.get_by_role("button", name="Сохранить")
+            save.click()
+            expect(value).to_be_focused()
+            expect(value).to_have_attribute("aria-invalid", "true")
+            expect(page.get_by_label("Заметка")).to_have_value(note)
+            value.fill(valid)
+            save.click()
+            expect(page.locator(".record").filter(has_text=note)).to_be_visible()
+
+
 def run():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -63,7 +132,9 @@ def run():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         with server(db, port) as url:
-            page.goto(url)
+            response = page.goto(url + "/profile")
+            assert response.status == 200 and "text/html" in response.headers["content-type"]
+            expect(page).to_have_url(url + "/login")
             page.get_by_text("Зарегистрироваться").click()
             page.get_by_label("Логин").fill("journal-test")
             page.get_by_label("Пароль").fill("example-password")
@@ -71,8 +142,16 @@ def run():
             expect(page.get_by_text("Пока нет записей")).to_have_count(5)
             page.keyboard.press("Tab")
             expect(page.get_by_text("К содержимому")).to_be_focused()
+            waiting = []
+            page.route("**/api/measurements?*", lambda route: waiting.append(route), times=1)
+            with page.expect_request(lambda r: "/api/measurements?" in r.url):
+                page.get_by_role("link", name="История", exact=True).click()
+            expect(page.get_by_role("status")).to_be_visible()
+            # Удерживаем ответ только до появления состояния загрузки.
+            waiting.pop().continue_()
+            expect(page.get_by_text("Пока нет измерений")).to_be_visible()
             for kind, value, note in [
-                ("pulse", "73", "После отдыха"), ("temperature", "36,7", "Утром"),
+                ("pulse", "73", "После отдыха"), ("temperature", "39,5", "Утром"),
                 ("sugar", "5.2", "До завтрака"), ("weight", "69,1", "Вес утром"),
                 ("pressure", ("120", "80"), "После отдыха, давление"),
             ]:
@@ -106,6 +185,10 @@ def run():
             page.goto(page.url)
             page.reload()
             expect(page.get_by_label("Нижнее давление")).to_have_value("80")
+            page.get_by_label("Верхнее давление").fill("70")
+            page.get_by_text("Сохранить изменения").click()
+            expect(page.get_by_text("Верхнее давление должно быть больше нижнего.")).to_be_visible()
+            expect(page.get_by_label("Нижнее давление")).to_have_value("80")
             page.get_by_label("Верхнее давление").fill("125")
             page.get_by_label("Нижнее давление").fill("85")
             page.route("**/api/measurements/*", lambda route: route.fulfill(status=503, json={"detail": "Ошибка"}))
@@ -119,7 +202,7 @@ def run():
             expect(rows.filter(has_text="125/85")).to_be_visible()
             page.goto(url)
             expect(page.locator(".pressure.metric")).to_contain_text("125/85")
-            expect(page.locator(".temperature.metric")).to_contain_text("36,7")
+            expect(page.locator(".temperature.metric")).to_contain_text("39,5")
 
         with server(db, port) as url:
             page.reload()
@@ -133,7 +216,11 @@ def run():
             page.keyboard.press("Escape")
             expect(row).to_be_visible()
             row.get_by_text("Удалить").click()
-            page.get_by_role("dialog").get_by_role("button", name="Удалить").click()
+            confirm = page.get_by_role("dialog").get_by_role("button", name="Удалить")
+            page.route("**/api/measurements/*", lambda route: route.fulfill(status=503, json={"detail": "Попробуйте ещё раз"}), times=1)
+            confirm.click()
+            expect(page.get_by_role("alert")).to_contain_text("Не удалось удалить")
+            confirm.click()
             expect(row).to_have_count(0)
             page.reload()
             expect(page.locator(".record")).to_have_count(4)
@@ -141,9 +228,14 @@ def run():
             expect(page.locator(".pressure.metric")).to_contain_text("Пока нет записей")
             page.set_viewport_size({"width": 320, "height": 800})
             page.goto(url + "/measurements/new")
+            animation = page.locator("#measurement")
+            expect(animation).to_have_css("animation-name", "open-form")
+            page.emulate_media(reduced_motion="reduce")
+            expect(animation).to_have_css("animation-name", "none")
             page.get_by_label("Значение").fill("72.5")
             page.get_by_role("button", name="Сохранить").click()
-            expect(page.get_by_role("alert")).to_have_text("Введите целое положительное число.")
+            expect(page.get_by_label("Значение")).to_have_attribute("aria-invalid", "true")
+            expect(page.get_by_text("Введите пульс от 10 до 350 уд/мин целым числом.")).to_be_visible()
             create(page, url, "pressure", ("119", "79"), "Мобильная запись")
             page.get_by_text("Изменить", exact=True).first.click()
             expect(page.get_by_role("heading", name="Редактировать измерение")).to_be_visible()
@@ -170,6 +262,11 @@ def run():
             page.get_by_label("Пароль").fill("example-password")
             page.get_by_role("button", name="Войти").click()
             expect(page.locator(".metric.pressure")).to_be_visible()
+            check_cabinet(page, url)
+            check_form_bounds(page, url)
+            page.get_by_role("link", name="Личный кабинет").click()
+            expect(page.locator("dd")).to_have_text(["journal-test", "Мой домашний журнал"])
+            check_second_account(page, url)
             assert not errors, errors
         browser.close()
     print("Проверки интерфейса в Chromium прошли.")

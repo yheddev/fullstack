@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { loadUser, setAccess } from "../shared/session";
+import { loadUser, type User } from "../entities/user/api";
+import { loadJournalProfile } from "../entities/profile/api";
+import { Profile } from "../pages/Profile";
+import { setAccess } from "../shared/session";
 import { Login } from "../pages/Login";
 import { createTheme, ThemeProvider, Button } from "@mui/material";
 import {
@@ -16,8 +19,8 @@ import {
 import {
   getMeasurement,
   listMeasurements,
-  type Measurement,
-} from "../measurements/api";
+} from "../entities/measurement/api";
+import type { Measurement } from "../entities/measurement/model";
 import { MeasurementForm } from "../features/MeasurementForm";
 import { History } from "../pages/History";
 import { Home } from "../pages/Home";
@@ -25,7 +28,7 @@ import "./style.css";
 
 function Layout() {
   const navigation = useNavigation();
-  const user = useLoaderData<Awaited<ReturnType<typeof loadUser>>>();
+  const user = useLoaderData<User>();
   const [error, setError] = useState("");
   async function logout() {
     try {
@@ -55,6 +58,7 @@ function Layout() {
             История
           </NavLink>
           <NavLink to="/measurements/new">Добавить измерение</NavLink>
+          <NavLink to="/profile">Личный кабинет</NavLink>
         </nav>
       </aside>
       <header>
@@ -64,14 +68,14 @@ function Layout() {
       <main id="content" tabIndex={-1}>
         {navigation.state === "loading" && <Loading />}
         {error && <p role="alert">{error}</p>}
-        <Outlet />
+        <Outlet context={user} />
       </main>
     </>
   );
 }
 
 function Loading() {
-  return <p role="status">Загружаем измерения…</p>;
+  return <p role="status">Загружаем данные…</p>;
 }
 function LoadError() {
   const error = useRouteError() as Error;
@@ -106,6 +110,12 @@ const router = createBrowserRouter([
         path: "/measurements",
         loader: listMeasurements,
         element: <History />,
+        errorElement: <LoadError />,
+      },
+      {
+        path: "/profile",
+        loader: loadJournalProfile,
+        element: <Profile />,
         errorElement: <LoadError />,
       },
       { path: "/measurements/new", element: <MeasurementForm /> },

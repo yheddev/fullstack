@@ -1,12 +1,11 @@
+import { formatDate, formatValue } from "../entities/measurement/format";
 import { Link, useLoaderData } from "react-router-dom";
 import {
-  formatDate,
-  formatValue,
   kinds,
   types,
   type Measurement,
-} from "../measurements/api";
-import { Records } from "../shared/Records";
+} from "../entities/measurement/model";
+import { Records } from "../entities/measurement/Records";
 
 export function Home() {
   const entries = useLoaderData<Measurement[]>();
