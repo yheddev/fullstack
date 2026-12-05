@@ -3,12 +3,12 @@ import { Button, TextField } from "@mui/material";
 import { Link, useNavigate } from "react-router-dom";
 import {
   kinds,
-  saveMeasurement,
   types,
   type Kind,
   type Measurement,
-} from "../measurements/api";
-import { validateNumber } from "../measurements/validation";
+} from "../entities/measurement/model";
+import { saveMeasurement } from "../entities/measurement/api";
+import { validateValue, type ValueField } from "../entities/measurement/validation";
 
 function localTime(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -19,6 +19,7 @@ function localTime(date: Date) {
 export function MeasurementForm({ entry }: { entry?: Measurement }) {
   const navigate = useNavigate();
   const [kind, setKind] = useState<Kind>(entry?.type ?? "pulse");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ValueField, string>>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const originalTime = entry ? localTime(new Date(entry.measured_at)) : "";
@@ -27,20 +28,22 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
     const fields = new FormData(event.currentTarget);
     const text = (name: string) => String(fields.get(name) ?? "").trim();
     const number = (name: string) => Number(text(name).replace(",", "."));
-    for (const key of kind === "pressure"
-      ? ["systolic", "diastolic"]
-      : ["value"]) {
-      const message = validateNumber(
-        text(key),
-        kind === "pressure" || kind === "pulse",
-      );
-      if (message || (kind === "pressure" && number(key) > 2147483647)) {
-        setError(message || "Слишком большое значение давления.");
-        (
-          event.currentTarget.elements.namedItem(key) as HTMLInputElement
-        ).focus();
-        return;
+    const errors: Partial<Record<ValueField, string>> = {};
+    if (kind === "pressure") {
+      errors.systolic = validateValue("systolic", text("systolic"));
+      errors.diastolic = validateValue("diastolic", text("diastolic"));
+      if (!errors.systolic && !errors.diastolic && number("systolic") <= number("diastolic")) {
+        errors.systolic = "Верхнее давление должно быть больше нижнего.";
       }
+    } else {
+      errors.value = validateValue(kind, text("value"));
+    }
+    setFieldErrors(errors);
+    setError("");
+    const invalid = Object.entries(errors).find(([, message]) => message);
+    if (invalid) {
+      (event.currentTarget.elements.namedItem(invalid[0]) as HTMLInputElement).focus();
+      return;
     }
     const date = new Date(text("measuredAt"));
     if (!Number.isFinite(date.getTime()) || date.getFullYear() > 9999) {
@@ -82,7 +85,11 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
           select
           label="Тип показателя"
           value={kind}
-          onChange={(e) => setKind(e.target.value as Kind)}
+          onChange={(e) => {
+            setKind(e.target.value as Kind);
+            setFieldErrors({});
+            setError("");
+          }}
           slotProps={{ select: { native: true } }}
         >
           {kinds.map((k) => (
@@ -96,6 +103,8 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
             <TextField
               label="Верхнее давление, мм рт. ст."
               name="systolic"
+              error={!!fieldErrors.systolic}
+              helperText={fieldErrors.systolic}
               required
               defaultValue={entry?.type === kind ? entry.systolic : ""}
               slotProps={{ htmlInput: { inputMode: "numeric" } }}
@@ -103,6 +112,8 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
             <TextField
               label="Нижнее давление, мм рт. ст."
               name="diastolic"
+              error={!!fieldErrors.diastolic}
+              helperText={fieldErrors.diastolic}
               required
               defaultValue={entry?.type === kind ? entry.diastolic : ""}
               slotProps={{ htmlInput: { inputMode: "numeric" } }}
@@ -113,6 +124,8 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
             key={kind}
             label={"Значение, " + types[kind][1]}
             name="value"
+            error={!!fieldErrors.value}
+            helperText={fieldErrors.value}
             required
             defaultValue={entry?.type === kind ? entry.value : ""}
             slotProps={{ htmlInput: { inputMode: "decimal" } }}

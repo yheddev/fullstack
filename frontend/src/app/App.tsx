@@ -16,8 +16,8 @@ import {
 import {
   getMeasurement,
   listMeasurements,
-  type Measurement,
-} from "../measurements/api";
+} from "../entities/measurement/api";
+import type { Measurement } from "../entities/measurement/model";
 import { MeasurementForm } from "../features/MeasurementForm";
 import { History } from "../pages/History";
 import { Home } from "../pages/Home";

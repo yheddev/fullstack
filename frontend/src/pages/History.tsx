@@ -1,31 +1,14 @@
 import { useState } from "react";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  TextField,
-} from "@mui/material";
-import { useLoaderData, useRevalidator } from "react-router-dom";
-import {
-  deleteMeasurement,
-  formatValue,
-  kinds,
-  types,
-  type Measurement,
-} from "../measurements/api";
-import { Records } from "../shared/Records";
+import { Button, TextField } from "@mui/material";
+import { useLoaderData } from "react-router-dom";
+import { kinds, types, type Measurement } from "../entities/measurement/model";
+import { DeletableRecords } from "../features/DeleteMeasurement";
 
 export function History() {
   const entries = useLoaderData<Measurement[]>();
-  const { revalidate } = useRevalidator();
   const [kind, setKind] = useState("");
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState("desc");
-  const [selected, setSelected] = useState<Measurement | null>(null);
-  const [removing, setRemoving] = useState(false);
-  const [error, setError] = useState("");
   const visible = entries.filter(
     (entry) =>
       (!kind || entry.type === kind) &&
@@ -33,19 +16,6 @@ export function History() {
   );
   if (order === "asc") visible.reverse();
 
-  async function remove() {
-    if (!selected) return;
-    setRemoving(true);
-    try {
-      await deleteMeasurement(selected.id);
-      setSelected(null);
-      await revalidate();
-    } catch (e) {
-      setError("Не удалось удалить измерение. " + (e as Error).message);
-    } finally {
-      setRemoving(false);
-    }
-  }
   return (
     <>
       <h1>История измерений</h1>
@@ -90,49 +60,14 @@ export function History() {
           Сбросить
         </Button>
       </div>
-      <Records
+      <DeletableRecords
         entries={visible}
         empty={
           entries.length
             ? "По вашему запросу ничего не найдено"
             : "Пока нет измерений"
         }
-        onDelete={(entry) => {
-          setError("");
-          setSelected(entry);
-        }}
       />
-      <Dialog
-        open={!!selected}
-        onClose={() => {
-          if (!removing) setSelected(null);
-        }}
-        aria-labelledby="delete-title"
-      >
-        <DialogTitle id="delete-title">Удалить измерение?</DialogTitle>
-        <DialogContent>
-          {selected &&
-            [
-              types[selected.type][0],
-              formatValue(selected),
-              types[selected.type][1],
-              selected.note,
-            ].join(" ")}
-          {error && <p role="alert">{error}</p>}
-        </DialogContent>
-        <DialogActions>
-          <Button
-            autoFocus
-            disabled={removing}
-            onClick={() => setSelected(null)}
-          >
-            Отмена
-          </Button>
-          <Button disabled={removing} onClick={remove}>
-            Удалить
-          </Button>
-        </DialogActions>
-      </Dialog>
     </>
   );
 }

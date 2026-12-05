@@ -1,11 +1,7 @@
 import { Button } from "@mui/material";
 import { Link } from "react-router-dom";
-import {
-  formatDate,
-  formatValue,
-  types,
-  type Measurement,
-} from "../measurements/api";
+import { formatDate, formatValue } from "./format";
+import { types, type Measurement } from "./model";
 
 interface Props {
   entries: Measurement[];

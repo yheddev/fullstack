@@ -1,8 +1,8 @@
 # Проверка лабораторной № 3
 
-> Архив прежней версии. Актуальные команды запуска приведены в README в корне проекта.
+> Архив демонстрационной версии `95c8e13`. Актуальные команды запуска приведены в README в корне проекта.
 
-Проверено 9 ноября 2026 года на production-сборке через `npm run preview` в Chromium. Скрипт: [tests/frontend_scenarios.py](../tests/frontend_scenarios.py). Команды его запуска — в [гайде № 3](guides/lab3.md). Backend и постоянное хранение frontend в этот этап не входят.
+Проверено 9 ноября 2026 года на production-сборке через `npm run preview` в Chromium. Скрипт: [tests/frontend_scenarios.py](https://github.com/yheddev/fullstack/blob/95c8e13/tests/frontend_scenarios.py). Команды его запуска — в [гайде № 3](guides/lab3-demo.md). Backend и постоянное хранение frontend в этот этап не входят.
 
 ## Выполненные проверки
 
