@@ -206,7 +206,8 @@ def run():
         port = sock.getsockname()[1]
     with isolated_database() as db, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or shutil.which("chromium"))
-        page = browser.new_page(timezone_id="Europe/Moscow")
+        context = browser.new_context(timezone_id="Europe/Moscow")
+        page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         with server(db, port) as url:
@@ -361,6 +362,7 @@ def run():
             expect(page.locator("dd")).to_have_text(["journal-test", "Мой домашний журнал"])
             check_second_account(page, url)
             assert not errors, errors
+        context.close()
         browser.close()
     print("Проверки интерфейса в Chromium прошли.")
 
