@@ -241,3 +241,39 @@ def test_read_existing_out_of_range_value(client, profile_id):
         path = f"/api/measurements/{row.id}"
     assert client.get(path).json()["value"] == 365
     assert client.get("/api/measurements").json()[0]["value"] == 365
+
+
+def test_journal_profile_parallel_first_open(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    start = Barrier(2, timeout=10)
+
+    def open_journal():
+        start.wait()
+        response = client.get("/api/journal-profile")
+        assert response.status_code == 200
+        return response.json()["id"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [pool.submit(open_journal) for _ in range(2)]
+        first, second = [request.result(timeout=15) for request in requests]
+    assert first == second
+    assert [profile["id"] for profile in client.get("/api/profiles").json()] == [first]
+
+
+def test_journal_selects_oldest_owned_profile(client, profile_id):
+    second = client.post("/api/profiles", json={"name": "Второй журнал"}).json()["id"]
+    client.post("/api/measurements", json=pulse(second))
+    measurement = client.post("/api/measurements", json=pulse(profile_id)).json()
+    selected = client.get("/api/journal-profile").json()["id"]
+    assert selected == profile_id < second
+    assert client.get("/api/measurements", params={"profile_id": selected}).json() == [measurement]
+
+
+def test_validation_error_names_input_field(client, profile_id):
+    response = client.post("/api/measurements", json=pulse(profile_id, value=9999))
+    assert response.status_code == 422
+    issue, = response.json()["errors"]
+    assert issue["field"] == "body.value"
+    assert "Введите пульс" in issue["message"]

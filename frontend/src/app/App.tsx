@@ -2,6 +2,7 @@ import { useState } from "react";
 import { loadUser, type User } from "../entities/user/api";
 import { loadJournalProfile } from "../entities/profile/api";
 import { Profile } from "../pages/Profile";
+import { checkResponse, fetchResponse } from "../shared/response";
 import { setAccess } from "../shared/session";
 import { Login } from "../pages/Login";
 import { createTheme, ThemeProvider, Button } from "@mui/material";
@@ -12,6 +13,7 @@ import {
   NavLink,
   Outlet,
   useNavigation,
+  useNavigate,
   useLoaderData,
   useRevalidator,
   useRouteError,
@@ -28,16 +30,16 @@ import "./style.css";
 
 function Layout() {
   const navigation = useNavigation();
+  const navigate = useNavigate();
   const user = useLoaderData<User>();
   const [error, setError] = useState("");
   async function logout() {
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error();
+      await checkResponse(await fetchResponse("/api/auth/logout", { method: "POST" }));
       setAccess("");
-      location.replace("/login");
-    } catch {
-      setError("Не удалось выйти. Повторите попытку.");
+      await navigate("/login", { replace: true });
+    } catch (error) {
+      setError("Не удалось выйти. " + (error as Error).message);
     }
   }
   return (

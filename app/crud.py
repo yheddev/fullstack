@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Measurement, Profile, ProfileOwner
+from app.models import Measurement, Profile, ProfileOwner, User
 from app.schemas import MeasurementWrite, ProfileWrite
 
 
@@ -42,6 +42,15 @@ def create_profile(db: Session, data: ProfileWrite):
     save_changes(db)
     db.refresh(profile)
     return profile
+
+
+def get_or_create_journal_profile(db: Session) -> Profile:
+    # Первый запрос удерживает блокировку строки владельца до фиксации профиля.
+    db.scalar(select(User.id).where(User.id == db.info["user_id"]).with_for_update())
+    profiles = list_profiles(db, 0, 1)
+    if profiles:
+        return profiles[0]
+    return create_profile(db, ProfileWrite(name="Личный профиль"))
 
 
 def update_profile(db: Session, profile_id: int, data: ProfileWrite):

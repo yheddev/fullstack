@@ -61,6 +61,11 @@ def check_cabinet(page, url):
     path = f"/api/profiles/{profile_id}"
     name = "Мой домашний журнал"
     assert page.request.put(url + path, headers=headers, data={"name": name}).status == 200
+    second_id = page.request.post(url + "/api/profiles", headers=headers, data={"name": "Другой профиль"}).json()["id"]
+    assert page.request.post(url + "/api/measurements", headers=headers, data={
+        "profile_id": second_id, "type": "pulse", "value": 70,
+        "measured_at": "2026-12-01T12:00:00Z", "note": "Запись второго профиля",
+    }).status == 201
     menu = page.get_by_role("navigation").get_by_role("link", name="Личный кабинет")
     page.route("**" + path, lambda route: route.fulfill(status=503, json={"detail": "Ошибка чтения"}), times=1)
     menu.click()
@@ -73,24 +78,97 @@ def check_cabinet(page, url):
     expect(page.locator("dd")).to_have_text(["journal-test", name])
     page.get_by_role("link", name="История", exact=True).click()
     expect(page.get_by_role("heading", name="История измерений")).to_be_visible()
+    expect(page.locator(".record")).to_have_count(5)
+    expect(page.get_by_text("Запись второго профиля")).to_have_count(0)
     menu.click()
     expect(page.locator("dd")).to_have_text(["journal-test", name])
 
 
+def check_login_errors(page, url):
+    page.get_by_label("Логин").fill("journal-test")
+    page.get_by_label("Пароль").fill("example-password")
+    submit = page.get_by_role("button", name="Войти")
+    alert = page.get_by_role("alert")
+    for body in ("<html>Bad gateway</html>", "", "{broken"):
+        page.route("**/api/auth/login", lambda route: route.fulfill(status=502, body=body), times=1)
+        submit.click()
+        expect(alert).to_have_text("Сервер временно недоступен. Попробуйте позже.")
+        expect(submit).to_be_enabled()
+    page.route("**/api/auth/login", lambda route: route.abort(), times=1)
+    submit.click()
+    expect(alert).to_contain_text("Проверьте подключение")
+
+    # Реальный 422: меняем запрос, чтобы обойти клиентскую проверку длины.
+    def short_password(route):
+        route.continue_(post_data='{"login":"journal-test","password":"x"}')
+
+    page.route("**/api/auth/login", short_password, times=1)
+    submit.click()
+    expect(page.get_by_label("Пароль")).to_have_attribute("aria-invalid", "true")
+    expect(page.get_by_text("От 8 до 128 символов")).to_be_visible()
+    page.get_by_label("Пароль").fill("incorrect-password")
+    submit.click()
+    expect(alert).to_have_text("Неверный логин или пароль")
+    page.get_by_text("Зарегистрироваться").click()
+    page.get_by_role("button", name="Создать аккаунт").click()
+    expect(alert).to_have_text("Этот логин уже занят")
+    page.get_by_text("У меня есть аккаунт").click()
+
+
 def check_second_account(page, url):
+    # Форма создания сама не загружает профиль. Удерживаем ответ для аккаунта A,
+    # пока пользователь переходит между экранами и входит в аккаунт B.
+    page.goto(url + "/measurements/new")
+    expect(page.get_by_role("heading", name="Добавить измерение")).to_be_visible()
+    menu = page.get_by_role("navigation")
+    profile_url = "**/api/journal-profile"
+    page.route(profile_url, lambda route: route.fulfill(status=502, body=""), times=1)
+    menu.get_by_text("Личный кабинет").click()
+    expect(page.get_by_role("alert")).to_contain_text("Сервер временно недоступен")
+    held = []
+    calls = []
+    page.on("request", lambda r: calls.append(r.url) if r.url.endswith("/api/journal-profile") else None)
+
+    def hold_profile(route):
+        held.append((route, route.fetch()))
+
+    page.route(profile_url, hold_profile, times=1)
+    with page.expect_request(profile_url):
+        page.get_by_role("button", name="Повторить загрузку").click()
+    menu.get_by_text("История").click()
+    expect(page.get_by_role("status")).to_be_visible()
+    page.evaluate("window.sameDocument = true")
     page.get_by_role("button", name="Выйти").click()
     expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
-    page.goto(url + "/profile")
-    expect(page).to_have_url(url + "/login")
     assert page.request.post(url + "/api/auth/refresh").status == 401
     page.get_by_text("Зарегистрироваться").click()
     page.get_by_label("Логин").fill("second-journal")
     page.get_by_label("Пароль").fill("another-example-password")
     page.get_by_role("button", name="Создать аккаунт").click()
     expect(page.get_by_text("Пока нет записей")).to_have_count(5)
-    page.get_by_role("navigation").get_by_role("link", name="Личный кабинет").click()
+    route, old_response = held.pop()
+    route.fulfill(response=old_response)
+    menu.get_by_text("История").click()
+    expect(page.get_by_text("Пока нет измерений")).to_be_visible()
+    menu.get_by_text("Личный кабинет").click()
     expect(page.locator("dd")).to_have_text(["second-journal", "Личный профиль"])
+    assert len(calls) == 2  # Один повтор для A и один запрос для B.
+    assert page.evaluate("window.sameDocument === true")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Смена cookie в другой вкладке обнаруживается при обновлении access-токена.
+    other_tab = page.context.new_page()
+    other_tab.goto(url + "/login")
+    other_tab.get_by_label("Логин").fill("journal-test")
+    other_tab.get_by_label("Пароль").fill("example-password")
+    other_tab.get_by_role("button", name="Войти").click()
+    expect(other_tab.locator(".metric.pulse")).to_be_visible()
+    other_tab.close()
+    menu.get_by_text("История").click()
+    expect(page.locator("header")).to_contain_text("journal-test")
+    menu.get_by_text("Личный кабинет").click()
+    expect(page.locator("dd")).to_have_text(["journal-test", "Мой домашний журнал"])
+
 
 
 def check_form_bounds(page, url):
@@ -169,7 +247,7 @@ def run():
             def expire_once(route):
                 route.fulfill(status=401, json={"detail": "Требуется вход"})
 
-            page.route("**/api/journal-profile", expire_once, times=1)
+            page.route("**/api/measurements?*", expire_once, times=1)
             with page.expect_response(lambda r: r.url.endswith("/api/auth/refresh") and r.status == 200):
                 page.get_by_role("link", name="Главная", exact=True).click()
             expect(page.locator(".pressure.metric")).to_contain_text("120/80")
@@ -191,11 +269,26 @@ def run():
             expect(page.get_by_label("Нижнее давление")).to_have_value("80")
             page.get_by_label("Верхнее давление").fill("125")
             page.get_by_label("Нижнее давление").fill("85")
-            page.route("**/api/measurements/*", lambda route: route.fulfill(status=503, json={"detail": "Ошибка"}))
-            page.get_by_text("Сохранить изменения").click()
-            expect(page.get_by_text("Не удалось сохранить", exact=False)).to_be_visible()
+            save_edit = page.get_by_role("button", name="Сохранить изменения")
+            page.route("**/api/measurements/*", lambda route: route.fulfill(status=502, body="<html>Bad gateway</html>"), times=1)
+            save_edit.click()
+            expect(page.get_by_role("alert")).to_contain_text("Сервер временно недоступен. Попробуйте позже.")
             expect(page.get_by_label("Верхнее давление")).to_have_value("125")
-            page.unroute("**/api/measurements/*")
+            # U+0000 запрещён схемой заметки, браузер отправляет его как JSON.
+            note = page.get_by_label("Заметка")
+            original = note.input_value()
+            note.fill("Тест\x00заметки")
+            save_edit.click()
+            expect(note).to_have_attribute("aria-invalid", "true")
+            expect(page.get_by_text("Введите заметку до 500 символов без служебных символов.")).to_be_visible()
+            expect(page.get_by_label("Нижнее давление")).to_have_value("85")
+            note.fill(original)
+            page.route("**/api/measurements/*", lambda route: route.fulfill(status=422, json={
+                "detail": "Проверьте поля запроса",
+                "errors": [{"field": "body", "message": "Value error, Проверьте сочетание полей"}],
+            }), times=1)
+            save_edit.click()
+            expect(page.get_by_role("alert")).to_contain_text("Проверьте сочетание полей")
             page.get_by_text("Сохранить изменения").click()
             expect(rows.filter(has_text="125/85")).to_be_visible()
             page.reload()
@@ -258,7 +351,7 @@ def run():
             expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
             page.goto(url + "/measurements/new")
             expect(page.get_by_role("heading", name="Вход в журнал")).to_be_visible()
-            page.get_by_label("Логин").fill("journal-test")
+            check_login_errors(page, url)
             page.get_by_label("Пароль").fill("example-password")
             page.get_by_role("button", name="Войти").click()
             expect(page.locator(".metric.pressure")).to_be_visible()

@@ -1,14 +1,10 @@
 import { privateRequest } from "./session";
+import { checkResponse, readJson } from "./response";
 
 export async function request(url: string, options?: RequestInit) {
-  const response = await privateRequest(url, options);
-  if (!response.ok) {
-    const body = await response.json();
-    throw new Error(body.detail || "Ошибка запроса");
-  }
-  return response;
+  return checkResponse(await privateRequest(url, options));
 }
 
 export async function read<T>(url: string): Promise<T> {
-  return (await request(url)).json();
+  return readJson<T>(await request(url));
 }
