@@ -56,6 +56,21 @@ env -u DATABASE_URL "$HOME/.venvs/ryadom-wsl/bin/python" -m uvicorn app.main:app
 
 Если менялся код интерфейса, перед запуском заново соберите frontend командой `npm --prefix frontend run build` в Ubuntu / WSL или `npm.cmd --prefix frontend run build` в PowerShell. После изменения `frontend/package-lock.json` сначала выполните `npm --prefix frontend ci` (в PowerShell — `npm.cmd`), затем сборку. При изменении `requirements.txt` обновите пакеты тем же Python через `-m pip install -r requirements.txt`. Команды для каждой платформы есть в разделе «3. Установите зависимости проекта и запустите приложение» [инструкции по первому запуску](start-project.md).
 
+### Пересборка и запуск в Ubuntu / WSL
+
+Если PostgreSQL и `.env` уже настроены, остановите запущенный Uvicorn через **Ctrl+C** и выполните из корня проекта весь блок. Для нового компьютера сначала пройдите [настройку базы](start-project.md#database).
+
+```bash
+sudo service postgresql start &&
+python3 -m venv .venv &&
+.venv/bin/python -m pip install -r requirements.txt &&
+npm --prefix frontend ci &&
+npm --prefix frontend run build &&
+env -u DATABASE_URL .venv/bin/python -m uvicorn app.main:app --port 8008
+```
+
+После сообщения `Application startup complete` откройте [журнал](http://127.0.0.1:8008/).
+
 ## Разработка интерфейса через Vite
 
 Оставьте Uvicorn работающим в первом терминале на порту 8008. В другом терминале из корня проекта выполните `npm --prefix frontend run dev` в Ubuntu / WSL или `npm.cmd --prefix frontend run dev` в PowerShell. Откройте адрес, который выведет Vite (обычно http://localhost:5173). Vite показывает изменения в интерфейсе сразу и пересылает запросы к `/api` на порт 8008. При запуске собранного приложения достаточно Uvicorn на порту 8008.
