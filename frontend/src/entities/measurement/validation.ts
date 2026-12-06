@@ -12,14 +12,21 @@ const limits: Record<Indicator, readonly [number, number, string]> = {
   weight: [0.2, 700, "вес"],
 };
 
-export function validateValue(indicator: Indicator, raw: string): string | undefined {
+function integerRequired(indicator: Indicator) {
+  return indicator === "pulse" || indicator === "systolic" || indicator === "diastolic";
+}
+
+export function valueHint(indicator: Indicator) {
   const [min, max, label] = limits[indicator];
-  const pressure = indicator === "systolic" || indicator === "diastolic";
-  const integer = pressure || indicator === "pulse";
-  const unit = types[pressure ? "pressure" : indicator][1];
+  const kind = indicator === "systolic" || indicator === "diastolic" ? "pressure" : indicator;
+  return `Введите ${label} от ${min.toLocaleString("ru-RU")} до ${max} ${types[kind][1]}${integerRequired(indicator) ? " целым числом" : ""}.`;
+}
+
+export function validateValue(indicator: Indicator, raw: string): string | undefined {
+  const [min, max] = limits[indicator];
   const number = Number(raw.replace(",", "."));
   if (!/^\d+([.,]\d+)?$/.test(raw) || number < min || number > max ||
-      (integer && !Number.isSafeInteger(number))) {
-    return `Введите ${label} от ${min.toLocaleString("ru-RU")} до ${max} ${unit}${integer ? " целым числом" : ""}.`;
+      (integerRequired(indicator) && !Number.isSafeInteger(number))) {
+    return valueHint(indicator);
   }
 }

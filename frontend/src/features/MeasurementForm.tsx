@@ -7,8 +7,9 @@ import {
   type Kind,
   type Measurement,
 } from "../entities/measurement/model";
+import { formErrors } from "../shared/response";
 import { saveMeasurement } from "../entities/measurement/api";
-import { validateValue, type ValueField } from "../entities/measurement/validation";
+import { validateValue, valueHint, type ValueField } from "../entities/measurement/validation";
 
 function localTime(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -19,7 +20,7 @@ function localTime(date: Date) {
 export function MeasurementForm({ entry }: { entry?: Measurement }) {
   const navigate = useNavigate();
   const [kind, setKind] = useState<Kind>(entry?.type ?? "pulse");
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ValueField, string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ValueField | "type" | "measured_at" | "note", string>>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const originalTime = entry ? localTime(new Date(entry.measured_at)) : "";
@@ -47,7 +48,7 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
     }
     const date = new Date(text("measuredAt"));
     if (!Number.isFinite(date.getTime()) || date.getFullYear() > 9999) {
-      setError("Укажите корректные дату и время.");
+      setFieldErrors({ measured_at: "Укажите корректные дату и время." });
       return;
     }
     const unchanged =
@@ -72,7 +73,17 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
       );
       await navigate("/measurements");
     } catch (e) {
-      setError("Не удалось сохранить измерение. " + (e as Error).message);
+      const valueHints: Record<string, string> = kind === "pressure"
+        ? { systolic: valueHint("systolic"), diastolic: valueHint("diastolic") }
+        : { value: valueHint(kind) };
+      const { fields, message } = formErrors(e, {
+        type: "Выберите тип показателя.",
+        measured_at: "Укажите корректные дату и время.",
+        note: "Введите заметку до 500 символов без служебных символов.",
+        ...valueHints,
+      });
+      setFieldErrors(fields);
+      setError(message && "Не удалось сохранить измерение. " + message);
       setSaving(false);
     }
   }
@@ -84,6 +95,8 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
         <TextField
           select
           label="Тип показателя"
+          error={!!fieldErrors.type}
+          helperText={fieldErrors.type}
           value={kind}
           onChange={(e) => {
             setKind(e.target.value as Kind);
@@ -135,6 +148,8 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
           label="Дата и время"
           type="datetime-local"
           name="measuredAt"
+          error={!!fieldErrors.measured_at}
+          helperText={fieldErrors.measured_at}
           required
           defaultValue={originalTime || localTime(new Date()).slice(0, 16)}
           slotProps={{
@@ -147,6 +162,8 @@ export function MeasurementForm({ entry }: { entry?: Measurement }) {
           multiline
           minRows={3}
           name="note"
+          error={!!fieldErrors.note}
+          helperText={fieldErrors.note}
           defaultValue={entry?.note}
           slotProps={{ htmlInput: { maxLength: 500 } }}
         />

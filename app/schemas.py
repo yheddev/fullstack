@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 
 MeasurementType = Literal["pulse", "pressure", "temperature", "sugar", "weight"]
@@ -41,17 +41,41 @@ class MeasurementFields(BaseModel):
 
 
 class MeasurementWrite(MeasurementFields):
+    @field_validator("value")
+    @classmethod
+    def check_value(cls, value: float | None, info: ValidationInfo):
+        kind = info.data.get("type")
+        if value is not None and kind in VALUE_LIMITS:
+            low, high, label, unit = VALUE_LIMITS[kind]
+            if not low <= value <= high:
+                raise ValueError(f"Введите {label} от {low} до {high} {unit}")
+            if kind == "pulse" and not value.is_integer():
+                raise ValueError("Пульс должен быть целым положительным числом")
+        return value
+
+    @field_validator("systolic")
+    @classmethod
+    def check_systolic(cls, value: int | None):
+        if value is not None and not 20 <= value <= 350:
+            raise ValueError("Введите верхнее давление от 20 до 350 мм рт. ст.")
+        return value
+
+    @field_validator("diastolic")
+    @classmethod
+    def check_diastolic(cls, value: int | None, info: ValidationInfo):
+        if value is not None:
+            if not 10 <= value <= 250:
+                raise ValueError("Введите нижнее давление от 10 до 250 мм рт. ст.")
+            upper = info.data.get("systolic")
+            if upper is not None and upper <= value:
+                raise ValueError("Нижнее давление должно быть меньше верхнего")
+        return value
+
     @model_validator(mode="after")
     def check_values(self):
         if self.type == "pressure":
             if self.systolic is None or self.diastolic is None:
                 raise ValueError("Для давления укажите systolic и diastolic")
-            if not 20 <= self.systolic <= 350:
-                raise ValueError("Введите верхнее давление от 20 до 350 мм рт. ст.")
-            if not 10 <= self.diastolic <= 250:
-                raise ValueError("Введите нижнее давление от 10 до 250 мм рт. ст.")
-            if self.systolic <= self.diastolic:
-                raise ValueError("Верхнее давление должно быть больше нижнего")
             if self.value is not None:
                 raise ValueError("Для давления поле value должно отсутствовать или быть null")
         else:
@@ -59,11 +83,6 @@ class MeasurementWrite(MeasurementFields):
                 raise ValueError("Для этого показателя укажите value")
             if self.systolic is not None or self.diastolic is not None:
                 raise ValueError("Поля systolic и diastolic нужны только для давления")
-            low, high, label, unit = VALUE_LIMITS[self.type]
-            if not low <= self.value <= high:
-                raise ValueError(f"Введите {label} от {low} до {high} {unit}")
-            if self.type == "pulse" and not self.value.is_integer():
-                raise ValueError("Пульс должен быть целым положительным числом")
         return self
 
 

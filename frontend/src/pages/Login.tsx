@@ -1,12 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Button, TextField } from "@mui/material";
 import { useNavigate } from "react-router-dom";
-import { setAccess } from "../shared/session";
+import { checkResponse, fetchResponse, formErrors } from "../shared/response";
+import { readAccessToken, setAccess } from "../shared/session";
+
+const hints = {
+  login: "3–64 символа: латиница, цифры, точка, дефис и подчёркивание",
+  password: "От 8 до 128 символов",
+};
 
 export function Login() {
   const navigate = useNavigate();
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -20,18 +27,19 @@ export function Login() {
       body,
     };
     setBusy(true);
+    setFieldErrors({});
     setError("");
     try {
       if (register) {
-        const result = await fetch("/api/auth/register", options);
-        if (!result.ok) throw new Error((await result.json()).detail);
+        await checkResponse(await fetchResponse("/api/auth/register", options));
       }
-      const result = await fetch("/api/auth/login", options);
-      if (!result.ok) throw new Error((await result.json()).detail);
-      setAccess((await result.json()).access_token);
+      const result = await fetchResponse("/api/auth/login", options);
+      setAccess(await readAccessToken(result));
       await navigate("/", {replace: true});
     } catch (e) {
-      setError((e as Error).message);
+      const { fields, message } = formErrors(e, hints);
+      setFieldErrors(fields);
+      setError(message);
       setBusy(false);
     }
   }
@@ -45,7 +53,8 @@ export function Login() {
           label="Логин"
           required
           autoComplete="username"
-          helperText="3–64 символа: латиница, цифры, точка, дефис и подчёркивание"
+          error={!!fieldErrors.login}
+          helperText={fieldErrors.login || hints.login}
           slotProps={{
             htmlInput: { pattern: "[A-Za-z0-9_.\\-]{3,64}", maxLength: 64 },
           }}
@@ -55,7 +64,8 @@ export function Login() {
           label="Пароль"
           type="password"
           required
-          helperText="От 8 до 128 символов"
+          error={!!fieldErrors.password}
+          helperText={fieldErrors.password || hints.password}
           autoComplete={register ? "new-password" : "current-password"}
           slotProps={{ htmlInput: { minLength: 8, maxLength: 128 } }}
         />
@@ -67,6 +77,7 @@ export function Login() {
           disabled={busy}
           onClick={() => {
             setRegister(!register);
+            setFieldErrors({});
             setError("");
           }}
         >

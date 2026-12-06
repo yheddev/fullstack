@@ -11,7 +11,7 @@ git clone https://github.com/yheddev/fullstack.git
 cd fullstack
 ```
 
-Если проект уже скачан, откройте терминал в корне своей копии. Там находятся `requirements.txt`, `.env.example` и каталог `frontend`. Все команды ниже выполняйте из этой папки.
+После `cd fullstack` вы находитесь в корне репозитория `yheddev/fullstack`. Если проект уже скачан, откройте терминал в корне своей копии. Там находятся `requirements.txt`, `.env.example` и каталог `frontend`. Все команды ниже выполняйте из этой папки.
 
 Нужны Python 3.10+, Node.js 22.12+ с npm и PostgreSQL 17. Версии можно проверить командами `python3 --version` (Windows — `py -3 --version`), `node --version`, `npm --version` (Windows — `npm.cmd --version`). Если программы уже установлены, переходите к настройке базы.
 
