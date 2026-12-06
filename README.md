@@ -2,12 +2,12 @@
 
 Приложение для записи пульса, давления, температуры, сахара крови и веса. React-интерфейс читает и меняет записи через JSON API FastAPI. SQLAlchemy хранит их в PostgreSQL.
 
-- [Запускаю впервые](docs/guides/start-project.md#first)
-- [Проект уже настроен — как запустить снова](docs/guides/start-project.md#restart)
-- [Приложение не запускается](docs/guides/start-project.md#errors)
+- [Запускаю впервые](docs/guides/start-project.md)
+- [Проект уже настроен — как запустить снова](docs/guides/restart-project.md)
+- [Приложение не запускается](docs/guides/troubleshooting.md)
 - [Как запустить проверки](docs/guides/checks.md)
-- [Лабораторные работы и подготовка к защите](#labs)
-- [Как привязать ранее созданный журнал](docs/guides/lab4.md#legacy)
+- [Лабораторные работы и подготовка к защите](#лабораторные-работы-и-подготовка-к-защите)
+- [Как привязать ранее созданный журнал](docs/guides/legacy-journal.md)
 
 ## Экраны приложения
 

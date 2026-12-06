@@ -108,7 +108,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 **Ubuntu / WSL**
 
-Каждая команда запускается после успешного выполнения предыдущей. Если `pip` падает при запуске из `.venv`, см. [восстановление окружения WSL](#wsl-recovery).
+Каждая команда запускается после успешного выполнения предыдущей. Если `pip` падает при запуске из `.venv`, см. раздел «Восстановление окружения WSL» в [инструкции по ошибкам запуска](troubleshooting.md).
 
 ```bash
 python3 -m venv .venv &&
@@ -130,104 +130,24 @@ npm.cmd --prefix frontend run build
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8008
 ```
 
-Дождитесь `Application startup complete.` и откройте http://127.0.0.1:8008. Документация API доступна по http://127.0.0.1:8008/docs. [Как войти и проверить API в Swagger](lab4.md#swagger). FastAPI отдаёт собранный интерфейс и API. При запуске сервер создаёт отсутствующие таблицы. Откройте «Зарегистрироваться», введите логин и пароль. При первом открытии журнала приложение создаст личный профиль. Измерения остаются в PostgreSQL после перезапуска. У старой версии была отдельная база SQLite. Автоматического переноса записей из неё нет.
+Дождитесь `Application startup complete.` и откройте http://127.0.0.1:8008. Документация API доступна по http://127.0.0.1:8008/docs. [Как войти и проверить API в Swagger](lab4.md). FastAPI отдаёт собранный интерфейс и API. При запуске сервер создаёт отсутствующие таблицы. Откройте «Зарегистрироваться», введите логин и пароль. При первом открытии журнала приложение создаст личный профиль. Измерения остаются в PostgreSQL после перезапуска. У старой версии была отдельная база SQLite. Автоматического переноса записей из неё нет.
 
 <a id="restart"></a>
 
 ## Повторный запуск
 
-Откройте терминал в корне уже настроенной копии. В WSL для папки владельца выполните `cd "/mnt/c/Users/MagicBook 14/PycharmProjects/fullstack"`, в PowerShell — `Set-Location 'C:\Users\MagicBook 14\PycharmProjects\fullstack'`. Используйте ту систему и виртуальное окружение, в которых устанавливали зависимости.
-
-### 1. Проверьте, что PostgreSQL работает
-
-**Ubuntu / WSL**
-
-Если служба остановлена, запустите её.
-
-```bash
-sudo service postgresql status
-# Если служба остановлена
-sudo service postgresql start
-```
-
-**Windows PowerShell**
-
-Проверьте состояние службы.
-
-```powershell
-Get-Service -Name 'postgresql*'
-```
-
-Если у нужной службы состояние `Stopped`, запустите её из PowerShell с правами администратора. Подставьте имя из столбца `Name`, если оно отличается от примера.
-
-```powershell
-Start-Service -Name 'postgresql-x64-17'
-```
-
-### 2. Запустите приложение
-
-**Ubuntu / WSL**
-
-```bash
-.venv/bin/python -m uvicorn app.main:app --port 8008
-```
-
-Если зависимости установлены в отдельное окружение WSL, укажите его путь. Например, эта команда использует `~/.venvs/ryadom-wsl` и берёт настройки подключения из `.env`.
-
-```bash
-env -u DATABASE_URL "$HOME/.venvs/ryadom-wsl/bin/python" -m uvicorn app.main:app --port 8008
-```
-
-**Windows PowerShell**
-
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8008
-```
-
-Дождитесь строки `Application startup complete.` и оставьте терминал открытым. Журнал доступен на [http://127.0.0.1:8008](http://127.0.0.1:8008), документация API — на [http://127.0.0.1:8008/docs](http://127.0.0.1:8008/docs). Откройте историю и обновите страницу, чтобы проверить, что ранее сохранённые записи доступны.
-
-### Остановка и запуск после обновления
-
-Чтобы остановить приложение, нажмите **Ctrl+C** в терминале Uvicorn. Измерения останутся в локальной базе PostgreSQL.
-
-Если менялся код интерфейса, перед запуском заново соберите frontend командой `npm --prefix frontend run build` в Ubuntu / WSL или `npm.cmd --prefix frontend run build` в PowerShell. После изменения `frontend/package-lock.json` сначала выполните `npm --prefix frontend ci` (в PowerShell — `npm.cmd`), затем сборку. При изменении `requirements.txt` обновите пакеты тем же Python через `-m pip install -r requirements.txt`. См. [команды для каждой платформы](#install).
+[Запустить уже настроенный проект](restart-project.md)
 
 <a id="vite"></a>
 
 ## Разработка интерфейса через Vite
 
-Оставьте Uvicorn работающим в первом терминале на порту 8008. В другом терминале из корня проекта выполните `npm --prefix frontend run dev` в Ubuntu / WSL или `npm.cmd --prefix frontend run dev` в PowerShell. Откройте адрес, который выведет Vite (обычно http://localhost:5173). Vite показывает изменения в интерфейсе сразу и пересылает запросы к `/api` на порт 8008. При запуске собранного приложения достаточно Uvicorn на порту 8008.
+См. раздел «Разработка интерфейса через Vite» в [инструкции по повторному запуску](restart-project.md).
 
 <a id="errors"></a>
 
 ## Если приложение не запускается
 
-| Симптом | Что проверить | Что сделать | Признак успеха |
-| --- | --- | --- | --- |
-| Python не найден или `Could not import module "app"` | Папка терминала и путь к Python | Перейдите в корень копии. Используйте окружение, в которое установлены пакеты | Из корня этот Python выполняет `-m uvicorn --version` и запускает приложение |
-| `ImportError: cannot import name 'Combine'` при установке, затем `No module named uvicorn` | Завершилась ли установка Python-пакетов, даже если Vite собрал frontend | В WSL выполните [восстановление ниже](#wsl-recovery). В другом окружении повторите [установку](#install) исправным Python | Установка прошла, Uvicorn дошёл до `Application startup complete.` |
-| `password authentication failed` | Войдите в `psql` с адресом, портом, ролью и базой из `DATABASE_URL` ([команды](#database)). При другом порте добавьте `-p НОМЕР` | При удачном входе откройте существующий `.env` (например, `micro .env` в WSL). Укажите тот же пароль, закодируйте спецсимволы: `@` → `%40`, `%` → `%25`. Уберите старую переменную командой `unset DATABASE_URL` в Bash или `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue` в PowerShell | Сначала появляется `ryadom=>`, затем Uvicorn завершает startup |
-| `connection refused`, роль или база не найдена | Служба, порт, имя базы и роль | [Запустите службу](#restart), проверьте `\du` и `\l` в административной консоли psql. Согласуйте строку подключения с существующей базой или создайте недостающее по [инструкции](#database) | Работает подключение из psql под ролью приложения |
-| На `/` ответ 404, а Swagger открывается | Наличие `frontend/dist/index.html` | Соберите frontend из корня проекта и перезапустите Uvicorn | Браузер открывает журнал на порту 8008 |
-| Порт 8008 занят | Откройте http://127.0.0.1:8008/docs и проверьте название API | Используйте уже запущенный журнал или остановите прежний процесс через Ctrl+C в его терминале и запустите снова | Открываются сайт и Swagger |
-
 <a id="wsl-recovery"></a>
 
-### Восстановление окружения WSL
-
-Если проект находится в `/mnt/c` и `pip` падает внутри `.venv`, например с `ImportError: cannot import name 'Combine'`, создайте окружение в домашней папке WSL. Выполните блок из корня проекта.
-
-```bash
-ryadom_venv="$HOME/.venvs/ryadom-wsl"
-
-mkdir -p "$HOME/.venvs" &&
-python3 -m venv "$ryadom_venv" &&
-"$ryadom_venv/bin/python" -m pip install -r requirements.txt &&
-npm --prefix frontend ci &&
-npm --prefix frontend run build &&
-env -u DATABASE_URL "$ryadom_venv/bin/python" -m uvicorn app.main:app --port 8008
-```
-
-Если сборка `frontend/dist` уже актуальна, строки с `npm` можно пропустить. Для следующих запусков используйте [команду запуска из отдельного окружения](#restart).
-
-Успех подтверждают установка зависимостей без ошибки и `Application startup complete.`. Во всех командах тестирования также используйте Python из этого окружения.
+[Ошибки запуска и восстановление окружения WSL](troubleshooting.md)
