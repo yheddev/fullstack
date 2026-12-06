@@ -4,21 +4,14 @@
 
 ## Первый запуск
 
-Если копии ещё нет, в терминале выполните `git clone https://github.com/yheddev/fullstack.git`, затем `cd fullstack`. Чтобы проверить исправления в рабочей ветке, выполните `git switch fix/lab3-structure-lab4-profile`.
-
-Из корня проекта доступны `requirements.txt`, `.env.example` и каталог `frontend`. Для копии в папке владельца выполните одну из команд ниже. Для своей копии подставьте её путь.
-
-Ubuntu / WSL, Bash:
+Если копии ещё нет, откройте терминал в папке, где хотите сохранить проект. Эти команды подходят для Bash (Ubuntu / WSL) и Windows PowerShell.
 
 ```bash
-cd "/mnt/c/Users/MagicBook 14/PycharmProjects/fullstack"
+git clone https://github.com/yheddev/fullstack.git
+cd fullstack
 ```
 
-Windows PowerShell:
-
-```powershell
-Set-Location 'C:\Users\MagicBook 14\PycharmProjects\fullstack'
-```
+Если проект уже скачан, откройте терминал в корне своей копии. Там находятся `requirements.txt`, `.env.example` и каталог `frontend`. Все команды ниже выполняйте из этой папки.
 
 Нужны Python 3.10+, Node.js 22.12+ с npm и PostgreSQL 17. Версии можно проверить командами `python3 --version` (Windows — `py -3 --version`), `node --version`, `npm --version` (Windows — `npm.cmd --version`). Если программы уже установлены, переходите к настройке базы.
 
