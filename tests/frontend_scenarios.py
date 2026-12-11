@@ -115,7 +115,7 @@ def check_login_errors(page, url):
     page.get_by_text("У меня есть аккаунт").click()
 
 
-def check_second_account(page, url):
+def check_second_account(page, url, owner_edit_path):
     # Форма создания сама не загружает профиль. Удерживаем ответ для аккаунта A,
     # пока пользователь переходит между экранами и входит в аккаунт B.
     page.goto(url + "/measurements/new")
@@ -155,6 +155,16 @@ def check_second_account(page, url):
     assert len(calls) == 2  # Один повтор для A и один запрос для B.
     assert page.evaluate("window.sameDocument === true")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    with page.expect_response(lambda r: "/api/measurements/" in r.url and r.status == 404):
+        page.goto(url + owner_edit_path)
+    expect(page.get_by_role("alert")).to_have_text("Измерение не найдено")
+    expect(page.locator("form")).to_have_count(0)
+    expect(page.locator("main")).not_to_contain_text("До завтрака")
+    page.get_by_role("link", name="Вернуться в историю").click()
+    expect(page.get_by_text("Пока нет измерений")).to_be_visible()
+    menu.get_by_text("Личный кабинет").click()
+    expect(page.locator("dd")).to_have_text(["second-journal", "Личный профиль"])
 
     # Смена cookie в другой вкладке обнаруживается при обновлении access-токена.
     other_tab = page.context.new_page()
@@ -314,7 +324,14 @@ def run():
             page.route("**/api/measurements/*", lambda route: route.fulfill(status=503, json={"detail": "Попробуйте ещё раз"}), times=1)
             confirm.click()
             expect(page.get_by_role("alert")).to_contain_text("Не удалось удалить")
-            confirm.click()
+            delayed = []
+            page.route("**/api/measurements?*", lambda route: delayed.append(route), times=1)
+            with page.expect_request("**/api/measurements?*"):
+                confirm.click()
+            expect(page.get_by_role("status")).to_have_text("Обновляем историю…")
+            expect(row).to_have_count(0)
+            delayed.pop().continue_()
+            expect(page.locator(".record")).to_have_count(4)
             expect(row).to_have_count(0)
             page.reload()
             expect(page.locator(".record")).to_have_count(4)
@@ -358,9 +375,10 @@ def run():
             expect(page.locator(".metric.pressure")).to_be_visible()
             check_cabinet(page, url)
             check_form_bounds(page, url)
+            owner_edit_path = page.locator(".record").filter(has_text="До завтрака").locator("a").get_attribute("href")
             page.get_by_role("link", name="Личный кабинет").click()
             expect(page.locator("dd")).to_have_text(["journal-test", "Мой домашний журнал"])
-            check_second_account(page, url)
+            check_second_account(page, url, owner_edit_path)
             assert not errors, errors
         context.close()
         browser.close()

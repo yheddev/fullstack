@@ -7,7 +7,7 @@ import { types, type Measurement } from "../entities/measurement/model";
 import { Records } from "../entities/measurement/Records";
 
 export function DeletableRecords({ entries, empty }: { entries: Measurement[]; empty: string }) {
-  const { revalidate } = useRevalidator();
+  const { revalidate, state } = useRevalidator();
   const [selected, setSelected] = useState<Measurement | null>(null);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
@@ -25,6 +25,10 @@ export function DeletableRecords({ entries, empty }: { entries: Measurement[]; e
       setRemoving(false);
     }
   }
+  if (state === "loading") {
+    return <p role="status">Обновляем историю…</p>;
+  }
+
   return (
     <>
       <Records

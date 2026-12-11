@@ -1,5 +1,6 @@
 import { getJournalProfileId } from "../profile/api";
 import { read, request } from "../../shared/http";
+import { ApiError } from "../../shared/response";
 import type { Measurement, MeasurementInput } from "./model";
 
 const collection = "/api/measurements";
@@ -16,7 +17,7 @@ export async function listMeasurements() {
 }
 
 export async function getMeasurement(id: string) {
-  if (!/^[1-9]\d*$/.test(id)) throw new Error("Измерение не найдено");
+  if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, "Измерение не найдено", []);
   return read<Measurement>(
     collection + "/" + id + "?profile_id=" + (await getJournalProfileId()),
   );

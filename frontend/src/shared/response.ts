@@ -3,11 +3,13 @@ interface FieldIssue {
   message: string;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
+  readonly status: number;
   readonly issues: FieldIssue[];
 
-  constructor(message: string, issues: FieldIssue[]) {
+  constructor(status: number, message: string, issues: FieldIssue[]) {
     super(message);
+    this.status = status;
     this.issues = issues;
   }
 }
@@ -36,7 +38,7 @@ export async function checkResponse(response: Response) {
     ? body.errors.filter((issue: FieldIssue | null) =>
         typeof issue?.field === "string" && typeof issue.message === "string")
     : [];
-  throw new ApiError(readable(body?.detail) ?? fallback, issues);
+  throw new ApiError(response.status, readable(body?.detail) ?? fallback, issues);
 }
 
 export async function readJson<T>(response: Response): Promise<T> {
